@@ -6,8 +6,11 @@ Ce dossier contient un premier noyau TypeScript déterministe. Il ne passe aucun
 - Indicateurs EMA, RSI, ATR, Bollinger et Donchian.
 - Cinq détecteurs de configurations techniques indépendants.
 - Contrôles d'historique minimal, OHLC, chronologie, fraîcheur des ticks et déviation du prix.
-- Calcul de niveaux théoriques avec risque basé sur 1,5 ATR et objectifs à 1R, 2R et 3R.
+- Calcul de niveaux théoriques avec un seul Stop Loss basé sur 1,5 ATR et un seul Take Profit à 1R.
 - Agrégation collective bloquée tant que des métriques hors échantillon récentes et suffisamment échantillonnées ne sont pas fournies; au moins deux stratégies indépendantes doivent être alignées, et les candidats expirés ou aux niveaux incohérents sont rejetés.
+- Résolution prudente des positions simulées : TP touché, SL touché, encore ouverte, expirée ou ambiguë. Les bougies d'entrée, les trous de données et les bougies traversant l'expiration sont traités sans supposer un ordre intrabougie.
+- Journal local idempotent des candidats, sauvegardé dans le navigateur, avec calcul du taux de réussite et du résultat en R uniquement sur les positions TP/SL décidées.
+- L'onglet Historique permet de demander manuellement à Deriv les bougies nécessaires pour vérifier les positions encore ouvertes.
 
 ## Limites actuelles
 - Les sorties sont toujours marquées `CANDIDATE_ONLY` et `NOT_BACKTESTED`.
@@ -15,7 +18,9 @@ Ce dossier contient un premier noyau TypeScript déterministe. Il ne passe aucun
 - Les seuils sont des garde-fous techniques initiaux, pas des paramètres optimisés.
 - Le moteur attend des bougies OHLC fiables. Les ticks seuls ne suffisent pas.
 - Les tests déterministes du noyau (indicateurs, fraîcheur des données et garde-fous collectifs) sont exécutés par `npm test` et automatiquement avant `npm run build`. Ils ne remplacent pas les backtests chronologiques ni les validations statistiques.
-- Il faut encore construire le collecteur d'historique, les backtests chronologiques et le stockage durable avant d'autoriser des signaux réels.
+- Le journal actuel est local au navigateur et non synchronisé entre appareils. Il ne constitue pas encore un stockage serveur durable.
+- La vérification des positions ouvertes est déclenchée manuellement depuis l'onglet Historique; elle n'est pas un service permanent en arrière-plan.
+- Il faut encore construire le collecteur d'historique, les backtests chronologiques et le stockage serveur durable avant d'autoriser des signaux réels.
 - Le moteur collectif exige désormais au moins deux stratégies indépendantes avec validations récentes, métriques finies et candidats encore valides; une seule stratégie ne peut pas produire un candidat collectif.
 
 ## Protocole avant promotion
