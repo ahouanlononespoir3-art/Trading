@@ -2,26 +2,24 @@ import type { CandidateSignal, MarketCandle } from "./types";
 
 export type TradeOutcome =
   | { status: "OPEN"; checkedThrough: number }
+  | { status: "EXPIRED"; checkedThrough: number }
   | { status: "TP_HIT" | "SL_HIT"; exitPrice: number; exitEpoch: number; resultR: number }
   | { status: "AMBIGUOUS"; exitEpoch: number; reason: string };
 
 /**
- * Resolves a candidate against candles strictly after its creation time.
- * If one candle spans both SL and TP, OHLC cannot reveal which was first;
- * return AMBIGUOUS instead of inventing an execution sequence.
+ * Uses only fully closed candles that begin after the entry candle.
+ * OHLC cannot establish intrabar order; simultaneous TP/SL touches stay ambiguous.
  */
-export function resolveTradeOutcome(
-  candidate: CandidateSignal,
-  candles: MarketCandle[],
-  now: number,
-): TradeOutcome {
-  const { entry, stopLoss, takeProfit, riskDistance, direction, createdAt } = candidate;
-  if (![entry, stopLoss, takeProfit, riskDistance, createdAt, now].every(Number.isFinite) ||
-      entry <= 0 || stopLoss <= 0 || takeProfit <= 0 || riskDistance <= 0 ||
+export function resolveTradeOutcome(candidate: CandidateSignal, candles: MarketCandle[], now: number): TradeOutcome {
+  const { entry, stopLoss, takeProfit, riskDistance, direction, createdAt, validUntil, timeframeSeconds } = candidate;
+  if (![entry, stopLoss, takeProfit, riskDistance, createdAt, validUntil, timeframeSeconds, now].every(Number.isFinite) ||
+      entry <= 0 || stopLoss <= 0 || takeProfit <= 0 || riskDistance <= 0 || timeframeSeconds <= 0 ||
       (direction === "BUY" ? !(stopLoss < entry && entry < takeProfit) : !(takeProfit < entry && entry < stopLoss))) {
-    return { status: "AMBIGUOUS", exitEpoch: createdAt, reason: "Niveaux de position invalides." };
+    return { status: "AMBIGUOUS", exitEpoch: createdAt, reason: "Niveaux ou durée de position invalides." };
   }
-  const ordered = [...candles].filter(c => Number.isFinite(c.epoch) && c.epoch >= createdAt && c.epoch <= now)
+  const firstFullyClosedStart = (Math.floor(createdAt / timeframeSeconds) + 1) * timeframeSeconds;
+  const ordered = [...candles]
+    .filter(c => Number.isFinite(c.epoch) && c.epoch >= firstFullyClosedStart && c.epoch + timeframeSeconds <= now && c.epoch + timeframeSeconds <= validUntil)
     .sort((a, b) => a.epoch - b.epoch);
   let previous = -Infinity;
   for (const candle of ordered) {
@@ -33,11 +31,10 @@ export function resolveTradeOutcome(
     previous = candle.epoch;
     const stopTouched = direction === "BUY" ? candle.low <= stopLoss : candle.high >= stopLoss;
     const targetTouched = direction === "BUY" ? candle.high >= takeProfit : candle.low <= takeProfit;
-    if (stopTouched && targetTouched) {
-      return { status: "AMBIGUOUS", exitEpoch: candle.epoch, reason: "SL et TP présents dans la même bougie : leur ordre est inconnu." };
-    }
+    if (stopTouched && targetTouched) return { status: "AMBIGUOUS", exitEpoch: candle.epoch, reason: "SL et TP présents dans la même bougie : leur ordre est inconnu." };
     if (stopTouched) return { status: "SL_HIT", exitPrice: stopLoss, exitEpoch: candle.epoch, resultR: -1 };
     if (targetTouched) return { status: "TP_HIT", exitPrice: takeProfit, exitEpoch: candle.epoch, resultR: Math.abs(takeProfit - entry) / riskDistance };
   }
-  return { status: "OPEN", checkedThrough: ordered.at(-1)?.epoch ?? createdAt };
+  const checkedThrough = ordered.at(-1) ? ordered.at(-1)!.epoch + timeframeSeconds : firstFullyClosedStart;
+  return now >= validUntil ? { status: "EXPIRED", checkedThrough } : { status: "OPEN", checkedThrough };
 }
