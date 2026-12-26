@@ -1,0 +1,41 @@
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+from collector import TickStore, normalize, resolve_symbols
+
+class CollectorTests(unittest.TestCase):
+    def test_normalize_ignores_spacing_punctuation_and_index_suffix(self):
+        self.assertEqual(normalize("Volatility 10 (1s) Index"), "volatility101s")
+
+    def test_symbol_resolution_uses_catalogue_codes_only(self):
+        active = [
+            {"underlying_symbol": "R_10", "underlying_symbol_name": "Volatility 10 Index"},
+            {"underlying_symbol": "1HZ10V", "underlying_symbol_name": "Volatility 10 (1s) Index"},
+        ]
+        self.assertEqual(resolve_symbols(active), {
+            "volatility-10": "R_10",
+            "volatility-10-1s": "1HZ10V",
+        })
+
+    def test_ambiguous_catalogue_match_is_not_guessed(self):
+        active = [
+            {"underlying_symbol": "RB100", "underlying_symbol_name": "Range Break"},
+            {"underlying_symbol": "RB200", "underlying_symbol_name": "Range Break"},
+        ]
+        self.assertNotIn("range-break", resolve_symbols(active))
+
+    def test_tick_store_deduplicates_and_rejects_invalid_quotes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = TickStore(Path(directory) / "ticks.sqlite3")
+            tick = {"symbol": "R_10", "epoch": 100, "quote": "123.45"}
+            self.assertTrue(store.save_tick(tick))
+            self.assertFalse(store.save_tick(tick))
+            self.assertFalse(store.save_tick({"symbol": "R_10", "epoch": 101, "quote": "0"}))
+            count = store.db.execute("SELECT COUNT(*) FROM ticks").fetchone()[0]
+            self.assertEqual(count, 1)
+            store.close()
+
+if __name__ == "__main__":
+    unittest.main()
