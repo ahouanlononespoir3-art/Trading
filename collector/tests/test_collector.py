@@ -41,7 +41,7 @@ class CollectorTests(unittest.TestCase):
             store = TickStore(Path(directory) / "ticks.sqlite3")
             store.save_tick({"symbol": "R_10", "epoch": 110, "quote": "105"})
             store.save_tick({"symbol": "R_10", "epoch": 101, "quote": "100"})
-            store.save_tick({"symbol": "R_10", "epoch": 120, "quote": "107"})
+            store.save_tick({"symbol": "R_10", "epoch": 119, "quote": "107"})
             row = store.db.execute(
                 "SELECT open,high,low,close,tick_count FROM candles_m1 WHERE symbol=? AND bucket_epoch=?",
                 ("R_10", 60),
