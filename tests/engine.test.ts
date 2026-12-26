@@ -110,3 +110,71 @@ test("strategy engine refuses stale market snapshots", () => {
   assert.ok(result.every(item => item.candidate === null));
   assert.ok(result.every(item => item.reason.includes("ancienne")));
 });
+
+test("strategy engine excludes the still-open candle and refuses future data", () => {
+  const now = 10000;
+  const candles = Array.from({ length: 120 }, (_, i) => ({
+    epoch: 1000 + i * 60,
+    open: 100,
+    high: 101,
+    low: 99,
+    close: 100,
+  }));
+  candles[119].epoch = now + 60;
+  const result = evaluateStrategies({
+    symbol: "R_100",
+    displayName: "Volatility 100 Index",
+    timeframeSeconds: 60,
+    candles,
+    currentPrice: 100,
+    lastTickEpoch: now - 1,
+    receivedAt: now - 1,
+  }, now);
+  assert.ok(result.every(item => item.candidate === null));
+  assert.ok(result.every(item => item.reason.includes("insuffisantes")));
+});
+
+test("strategy engine rejects incoherent OHLC candles", () => {
+  const now = 10000;
+  const candles = Array.from({ length: 120 }, (_, i) => ({
+    epoch: 1000 + i * 60,
+    open: 100,
+    high: 101,
+    low: 99,
+    close: 100,
+  }));
+  candles[30].high = 98;
+  const result = evaluateStrategies({
+    symbol: "R_100",
+    displayName: "Volatility 100 Index",
+    timeframeSeconds: 60,
+    candles,
+    currentPrice: 100,
+    lastTickEpoch: now - 1,
+    receivedAt: now - 1,
+  }, now);
+  assert.ok(result.every(item => item.candidate === null));
+  assert.ok(result.every(item => item.reason.includes("OHLC invalide")));
+});
+
+test("strategy engine rejects a future live tick", () => {
+  const now = 10000;
+  const candles = Array.from({ length: 120 }, (_, i) => ({
+    epoch: 1000 + i * 60,
+    open: 100,
+    high: 101,
+    low: 99,
+    close: 100,
+  }));
+  const result = evaluateStrategies({
+    symbol: "R_100",
+    displayName: "Volatility 100 Index",
+    timeframeSeconds: 60,
+    candles,
+    currentPrice: 100,
+    lastTickEpoch: now + 10,
+    receivedAt: now,
+  }, now);
+  assert.ok(result.every(item => item.candidate === null));
+  assert.ok(result.every(item => item.reason.includes("horodatage")));
+});
