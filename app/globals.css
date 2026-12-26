@@ -13,3 +13,6 @@
 
 .positionRisk{grid-column:1/-1;padding:9px 10px;border-radius:6px;background:#0a151d;color:#a8edc5;font-size:10px;font-variant-numeric:tabular-nums}
 @media(max-width:700px){.positionRisk{grid-column:auto}}
+
+.chartNavLabel{margin-left:8px!important}.chartViewBar button:disabled{opacity:.35;cursor:not-allowed}
+@media(max-width:700px){.chartNavLabel{margin-left:0!important}}
