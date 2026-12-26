@@ -84,6 +84,19 @@ class TickStore:
                 PRIMARY KEY(symbol, epoch, quote)
             );
             CREATE INDEX IF NOT EXISTS idx_ticks_symbol_epoch ON ticks(symbol, epoch);
+            CREATE TABLE IF NOT EXISTS candles_m1 (
+                symbol TEXT NOT NULL,
+                bucket_epoch INTEGER NOT NULL,
+                open_epoch INTEGER NOT NULL,
+                close_epoch INTEGER NOT NULL,
+                open TEXT NOT NULL,
+                high TEXT NOT NULL,
+                low TEXT NOT NULL,
+                close TEXT NOT NULL,
+                tick_count INTEGER NOT NULL,
+                PRIMARY KEY(symbol, bucket_epoch)
+            );
+            CREATE INDEX IF NOT EXISTS idx_candles_symbol_bucket ON candles_m1(symbol, bucket_epoch);
             CREATE TABLE IF NOT EXISTS catalog (
                 market_key TEXT PRIMARY KEY,
                 symbol TEXT NOT NULL,
@@ -126,8 +139,27 @@ class TickStore:
             "INSERT OR IGNORE INTO ticks(symbol,epoch,quote,received_at_ms) VALUES(?,?,?,?)",
             (symbol, epoch_int, quote_text, int(time.time() * 1000)),
         )
+        inserted = cursor.rowcount == 1
+        if inserted:
+            bucket = (epoch_int // 60) * 60
+            self.db.execute(
+                """
+                INSERT INTO candles_m1(
+                    symbol,bucket_epoch,open_epoch,close_epoch,open,high,low,close,tick_count
+                ) VALUES(?,?,?,?,?,?,?,?,1)
+                ON CONFLICT(symbol,bucket_epoch) DO UPDATE SET
+                    open=CASE WHEN excluded.open_epoch < candles_m1.open_epoch THEN excluded.open ELSE candles_m1.open END,
+                    open_epoch=MIN(candles_m1.open_epoch, excluded.open_epoch),
+                    high=MAX(CAST(candles_m1.high AS REAL), CAST(excluded.high AS REAL)),
+                    low=MIN(CAST(candles_m1.low AS REAL), CAST(excluded.low AS REAL)),
+                    close=CASE WHEN excluded.close_epoch > candles_m1.close_epoch THEN excluded.close ELSE candles_m1.close END,
+                    close_epoch=MAX(candles_m1.close_epoch, excluded.close_epoch),
+                    tick_count=candles_m1.tick_count+1
+                """,
+                (symbol, bucket, epoch_int, epoch_int, quote_text, quote_text, quote_text, quote_text),
+            )
         self.db.commit()
-        return cursor.rowcount == 1
+        return inserted
 
     def event(self, level: str, message: str) -> None:
         self.db.execute(
