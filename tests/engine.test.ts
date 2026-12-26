@@ -217,6 +217,14 @@ test("trade resolver ignores the candle containing the candidate entry", () => {
   assert.equal(result.status, "OPEN");
 });
 
+test("trade resolver leaves gapped history open and retryable", () => {
+  const c = candidate("R_100", "ema-pullback");
+  const candles = [1020,1140].map(epoch => ({epoch,open:100,high:100.5,low:99.5,close:100}));
+  const result = resolveTradeOutcome(c, candles, 1300);
+  assert.equal(result.status, "OPEN");
+  if(result.status === "OPEN") assert.ok(result.note?.includes("Trou"));
+});
+
 test("trade resolver does not expire a candidate without candle coverage", () => {
   const c = candidate("R_100", "ema-pullback");
   const result = resolveTradeOutcome(c, [], 1300);
