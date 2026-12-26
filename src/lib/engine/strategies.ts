@@ -18,9 +18,9 @@ function reject(strategyId: StrategyId, reason: string): StrategyEvaluation {
 function buildCandidate(snapshot: MarketSnapshot, strategyId: StrategyId, direction: "BUY" | "SELL", atrValue: number, rationale: string[]): CandidateSignal | null {
   const last = snapshot.candles.at(-1);
   if (!last || !Number.isFinite(atrValue) || atrValue <= 0) return null;
-  const entry = last.close;
-  // Reject a quote that has already travelled materially away from the candle close.
-  if (Math.abs(snapshot.currentPrice - entry) > atrValue * 0.25) return null;
+  const entry = snapshot.currentPrice;
+  // Reject a quote that has already travelled materially away from the setup candle close.
+  if (Math.abs(snapshot.currentPrice - last.close) > atrValue * 0.25) return null;
   const riskDistance = atrValue * 1.5;
   const stopLoss = direction === "BUY" ? entry - riskDistance : entry + riskDistance;
   const levels = [1, 2, 3].map(r => direction === "BUY" ? entry + riskDistance * r : entry - riskDistance * r) as [number, number, number];
