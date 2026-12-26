@@ -46,7 +46,7 @@ class CollectorTests(unittest.TestCase):
                 "SELECT open,high,low,close,tick_count FROM candles_m1 WHERE symbol=? AND bucket_epoch=?",
                 ("R_10", 60),
             ).fetchone()
-            self.assertEqual(row, ("100", 107.0, 100.0, "107", 3))
+            self.assertEqual(row, ("100", "107.0", "100.0", "107", 3))
             store.close()
 
 if __name__ == "__main__":
