@@ -12,10 +12,16 @@ class CollectorTests(unittest.TestCase):
         active = [
             {"underlying_symbol": "R_10", "underlying_symbol_name": "Volatility 10 Index"},
             {"underlying_symbol": "1HZ10V", "underlying_symbol_name": "Volatility 10 (1s) Index"},
+            {"underlying_symbol": "stpRNG", "underlying_symbol_name": "Step Index 100"},
+            {"underlying_symbol": "stpRNG2", "underlying_symbol_name": "Step Index 200"},
+            {"underlying_symbol": "RB100", "underlying_symbol_name": "Range Break 100 Index"},
+            {"underlying_symbol": "RB200", "underlying_symbol_name": "Range Break 200 Index"},
         ]
         self.assertEqual(resolve_symbols(active), {
             "volatility-10": "R_10",
             "volatility-10-1s": "1HZ10V",
+            "step-index": "stpRNG",
+            "range-break": "RB100",
         })
 
     def test_ambiguous_catalogue_match_is_not_guessed(self):
@@ -24,6 +30,21 @@ class CollectorTests(unittest.TestCase):
             {"underlying_symbol": "RB200", "underlying_symbol_name": "Range Break"},
         ]
         self.assertNotIn("range-break", resolve_symbols(active))
+
+    def test_step_index_100_is_selected_without_confusing_other_step_variants(self):
+        active = [
+            {"underlying_symbol": "stpRNG", "underlying_symbol_name": "Step Index 100"},
+            {"underlying_symbol": "stpRNG2", "underlying_symbol_name": "Step Index 200"},
+            {"underlying_symbol": "stpRNG3", "underlying_symbol_name": "Step Index 300"},
+        ]
+        self.assertEqual(resolve_symbols(active).get("step-index"), "stpRNG")
+
+    def test_range_break_100_is_selected_without_ambiguity(self):
+        active = [
+            {"underlying_symbol": "RB100", "underlying_symbol_name": "Range Break 100 Index"},
+            {"underlying_symbol": "RB200", "underlying_symbol_name": "Range Break 200 Index"},
+        ]
+        self.assertEqual(resolve_symbols(active).get("range-break"), "RB100")
 
     def test_tick_store_deduplicates_and_rejects_invalid_quotes(self):
         with tempfile.TemporaryDirectory() as directory:
