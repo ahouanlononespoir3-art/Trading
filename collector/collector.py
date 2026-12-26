@@ -196,7 +196,7 @@ async def run_collector(stop: asyncio.Event) -> None:
                             if store.save_tick(tick):
                                 LOG.debug("Stored tick %s @ %s", tick.get("symbol"), tick.get("epoch"))
                 if not stop.is_set():
-                    raise ConnectionClosed(None, None)
+                    raise RuntimeError("Deriv WebSocket closed")
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
