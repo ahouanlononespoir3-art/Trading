@@ -1,7 +1,7 @@
 import type { CandidateSignal, MarketCandle } from "./types";
 
 export type TradeOutcome =
-  | { status: "OPEN"; checkedThrough: number }
+  | { status: "OPEN"; checkedThrough: number; note?: string }
   | { status: "EXPIRED"; checkedThrough: number }
   | { status: "TP_HIT" | "SL_HIT"; exitPrice: number; exitEpoch: number; resultR: number }
   | { status: "AMBIGUOUS"; exitEpoch: number; reason: string };
@@ -22,17 +22,17 @@ export function resolveTradeOutcome(candidate: CandidateSignal, candles: MarketC
     .filter(c => Number.isFinite(c.epoch) && c.epoch >= firstFullyClosedStart && c.epoch < validUntil && c.epoch + timeframeSeconds <= now)
     .sort((a, b) => a.epoch - b.epoch);
   if (ordered.length && ordered[0].epoch !== firstFullyClosedStart) {
-    return { status: "AMBIGUOUS", exitEpoch: ordered[0].epoch, reason: "La première bougie après l’entrée manque dans l’historique." };
+    return { status: "OPEN", checkedThrough: ordered[0].epoch, note: "La première bougie après l’entrée manque dans l’historique. Nouvelle vérification nécessaire." };
   }
   let previous = -Infinity;
   for (const candle of ordered) {
     if (![candle.open, candle.high, candle.low, candle.close].every(Number.isFinite) ||
         candle.low <= 0 || candle.high < Math.max(candle.open, candle.close, candle.low) ||
         candle.low > Math.min(candle.open, candle.close, candle.high) || candle.epoch <= previous) {
-      return { status: "AMBIGUOUS", exitEpoch: candle.epoch, reason: "Historique OHLC invalide ou désordonné." };
+      return { status: "OPEN", checkedThrough: candle.epoch, note: "Bougie OHLC invalide. Nouvelle vérification nécessaire." };
     }
     if (previous !== -Infinity && candle.epoch - previous !== timeframeSeconds) {
-      return { status: "AMBIGUOUS", exitEpoch: candle.epoch, reason: "Trou dans les bougies : le résultat ne peut pas être confirmé." };
+      return { status: "OPEN", checkedThrough: candle.epoch, note: "Trou dans les bougies : résultat non confirmé. Nouvelle vérification nécessaire." };
     }
     previous = candle.epoch;
     const stopTouched = direction === "BUY" ? candle.low <= stopLoss : candle.high >= stopLoss;
@@ -49,5 +49,5 @@ export function resolveTradeOutcome(candidate: CandidateSignal, candles: MarketC
   const expiryCovered = !!ordered.length && ordered.at(-1)!.epoch + timeframeSeconds >= validUntil;
   return now >= validUntil && expiryCovered
     ? { status: "EXPIRED", checkedThrough }
-    : { status: "OPEN", checkedThrough };
+    : { status: "OPEN", checkedThrough, note: now >= validUntil ? "Expiration non vérifiée : historique incomplet." : undefined };
 }
