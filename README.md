@@ -18,7 +18,7 @@ Application personnelle d'analyse des indices synthétiques Deriv. Interface fra
 
 ## Collecteur persistant (prototype local)
 
-Un collecteur Python indépendant du navigateur est disponible dans `collector/`. Il se connecte au WebSocket public Deriv, lit le catalogue réel `active_symbols`, résout les symboles uniquement à partir des noms effectivement renvoyés, s'abonne aux marchés reconnus et archive les ticks dans SQLite.
+Un collecteur Python indépendant du navigateur est disponible dans `collector/`. Il se connecte au WebSocket public Deriv, lit le catalogue réel `active_symbols`, résout les symboles uniquement à partir des noms effectivement renvoyés, s'abonne aux marchés reconnus, archive les ticks dans SQLite et construit les bougies OHLC M1 à partir des ticks (les bougies en cours ne sont pas exposées comme clôturées). Une petite API FastAPI en lecture seule expose `/health`, `/markets` et `/candles/{symbol}`.
 
 Prérequis : Python 3.11+ et une connexion Internet.
 
@@ -32,7 +32,7 @@ python collector/collector.py
 
 Variables facultatives : `DERIV_DB_PATH` (par défaut `data/deriv_ticks.sqlite3`), `DERIV_WS_URL`, `DERIV_APP_PING_SECONDS` et `LOG_LEVEL`. Le processus se reconnecte avec un délai progressif, journalise les événements et déduplique les ticks. Arrêt propre avec Ctrl+C.
 
-Ce collecteur est un prototype de service autonome, pas encore un service hébergé 24/7. Il ne crée aucun ordre. Le stockage SQLite local n'est pas partagé avec Vercel et les données ne sont pas accessibles au site tant qu'une API de lecture et un hébergement persistant ne sont pas ajoutés. Les correspondances ambiguës du catalogue sont volontairement ignorées plutôt que devinées.
+Le service complet peut être lancé en conteneur avec `docker build -t deriv-intelligence-data .` puis `docker run --rm -p 8000:8000 -v deriv-data:/data deriv-intelligence-data`. Le volume conserve SQLite lors du remplacement du conteneur. Définir `ALLOWED_ORIGINS` pour autoriser les domaines front-end supplémentaires. Il s'agit d'un service prêt à être hébergé, mais il n'est pas encore déployé ni garanti disponible 24/7 : une plateforme gratuite peut suspendre les processus ou limiter le stockage persistant. Il ne crée aucun ordre. Les correspondances ambiguës du catalogue sont volontairement ignorées plutôt que devinées.
 
 ## Stack
 - Next.js 15 / React 19 / TypeScript
