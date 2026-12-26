@@ -23,12 +23,12 @@ function buildCandidate(snapshot: MarketSnapshot, strategyId: StrategyId, direct
   if (Math.abs(snapshot.currentPrice - last.close) > atrValue * 0.25) return null;
   const riskDistance = atrValue * 1.5;
   const stopLoss = direction === "BUY" ? entry - riskDistance : entry + riskDistance;
-  const levels = [1, 2, 3].map(r => direction === "BUY" ? entry + riskDistance * r : entry - riskDistance * r) as [number, number, number];
+  const takeProfit = direction === "BUY" ? entry + riskDistance : entry - riskDistance;
   const createdAt = snapshot.lastTickEpoch;
   return {
     id: [snapshot.symbol, strategyId, direction, createdAt].join(":"),
     symbol: snapshot.symbol, displayName: snapshot.displayName, strategyId, direction,
-    entry, stopLoss, takeProfits: levels, riskDistance, createdAt,
+    entry, stopLoss, takeProfit, riskDistance, createdAt,
     validUntil: createdAt + snapshot.timeframeSeconds * 2,
     timeframeSeconds: snapshot.timeframeSeconds, rationale,
     status: "CANDIDATE_ONLY", validation: "NOT_BACKTESTED",
