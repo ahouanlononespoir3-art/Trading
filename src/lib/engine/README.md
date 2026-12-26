@@ -7,7 +7,7 @@ Ce dossier contient un premier noyau TypeScript déterministe. Il ne passe aucun
 - Cinq détecteurs de configurations techniques indépendants.
 - Contrôles d'historique minimal, OHLC, chronologie, fraîcheur des ticks et déviation du prix.
 - Calcul de niveaux théoriques avec risque basé sur 1,5 ATR et objectifs à 1R, 2R et 3R.
-- Agrégation collective bloquée tant que des métriques hors échantillon récentes et suffisamment échantillonnées ne sont pas fournies.
+- Agrégation collective bloquée tant que des métriques hors échantillon récentes et suffisamment échantillonnées ne sont pas fournies; au moins deux stratégies indépendantes doivent être alignées, et les candidats expirés ou aux niveaux incohérents sont rejetés.
 
 ## Limites actuelles
 - Les sorties sont toujours marquées `CANDIDATE_ONLY` et `NOT_BACKTESTED`.
@@ -15,6 +15,7 @@ Ce dossier contient un premier noyau TypeScript déterministe. Il ne passe aucun
 - Les seuils sont des garde-fous techniques initiaux, pas des paramètres optimisés.
 - Le moteur attend des bougies OHLC fiables. Les ticks seuls ne suffisent pas.
 - Il faut encore construire le collecteur d'historique, les backtests chronologiques, les tests automatisés et le stockage durable avant d'autoriser des signaux réels.
+- Le moteur collectif exige désormais au moins deux stratégies indépendantes avec validations récentes, métriques finies et candidats encore valides; une seule stratégie ne peut pas produire un candidat collectif.
 
 ## Protocole avant promotion
 1. Vérifier les données et les conversions de temps.
