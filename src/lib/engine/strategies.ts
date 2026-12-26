@@ -36,19 +36,23 @@ function buildCandidate(snapshot: MarketSnapshot, strategyId: StrategyId, direct
 }
 
 export function evaluateStrategies(snapshot: MarketSnapshot, now = Math.floor(Date.now() / 1000)): StrategyEvaluation[] {
-  const { candles, timeframeSeconds, lastTickEpoch, currentPrice } = snapshot;
+  const { timeframeSeconds, lastTickEpoch, currentPrice } = snapshot;
   const base: StrategyId[] = ["ema-pullback", "rsi-reversal", "bollinger-reentry", "donchian-breakout", "momentum-expansion"];
   if (!snapshot.symbol || !Number.isFinite(currentPrice) || currentPrice <= 0) return base.map(id => reject(id, "Cours invalide."));
-  if (candles.length < MIN_CANDLES) return base.map(id => reject(id, `Historique insuffisant : ${candles.length}/${MIN_CANDLES} bougies.`));
+  if (!Number.isFinite(timeframeSeconds) || timeframeSeconds < 1) return base.map(id => reject(id, "Unité de temps invalide."));
+  if (!Number.isFinite(snapshot.receivedAt) || snapshot.receivedAt > now + 2 || now - snapshot.receivedAt > 30) return base.map(id => reject(id, "Réception de l’historique trop ancienne ou horodatage incohérent."));
   if (now - lastTickEpoch > MAX_TICK_AGE_SECONDS || now < lastTickEpoch - 2) return base.map(id => reject(id, "Flux de ticks périmé ou horodatage incohérent."));
-  if (now - candles[candles.length - 1].epoch > timeframeSeconds * 2) return base.map(id => reject(id, "Dernière bougie trop ancienne."));
-  for (let i = 0; i < candles.length; i++) {
-    const c = candles[i];
-    if (![c.open,c.high,c.low,c.close,c.epoch].every(Number.isFinite) || c.high < Math.max(c.open,c.close,c.low) || c.low > Math.min(c.open,c.close,c.high)) {
+  const validCandles = snapshot.candles.filter(c => Number.isFinite(c.epoch) && c.epoch + timeframeSeconds <= now + 1);
+  if (validCandles.length < MIN_CANDLES) return base.map(id => reject(id, `Bougies clôturées insuffisantes : ${validCandles.length}/${MIN_CANDLES}.`));
+  for (let i = 0; i < validCandles.length; i++) {
+    const c = validCandles[i];
+    if (![c.open,c.high,c.low,c.close,c.epoch].every(Number.isFinite) || c.open <= 0 || c.close <= 0 || c.high < Math.max(c.open,c.close,c.low) || c.low > Math.min(c.open,c.close,c.high)) {
       return base.map(id => reject(id, "Historique OHLC invalide."));
     }
-    if (i && c.epoch <= candles[i - 1].epoch) return base.map(id => reject(id, "Horodatages OHLC non croissants."));
+    if (i && c.epoch <= validCandles[i - 1].epoch) return base.map(id => reject(id, "Horodatages OHLC non croissants."));
+    if (i && c.epoch - validCandles[i - 1].epoch > timeframeSeconds * 2) return base.map(id => reject(id, "Trou détecté dans la série de bougies."));
   }
+  const candles = validCandles;
   const closes = candles.map(c => c.close), last = candles.length - 1, prev = last - 1;
   const atrs = atr(candles, 14), a = atrs[last];
   if (!Number.isFinite(a) || a <= 0) return base.map(id => reject(id, "ATR indisponible ou nul."));
