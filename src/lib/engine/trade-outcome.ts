@@ -7,8 +7,8 @@ export type TradeOutcome =
   | { status: "AMBIGUOUS"; exitEpoch: number; reason: string };
 
 /**
- * Uses only fully closed candles that begin after the entry candle.
- * OHLC cannot establish intrabar order; simultaneous TP/SL touches stay ambiguous.
+ * Uses only fully closed candles after the entry candle.
+ * A candle straddling expiry cannot establish whether a touch happened in time.
  */
 export function resolveTradeOutcome(candidate: CandidateSignal, candles: MarketCandle[], now: number): TradeOutcome {
   const { entry, stopLoss, takeProfit, riskDistance, direction, createdAt, validUntil, timeframeSeconds } = candidate;
@@ -19,7 +19,7 @@ export function resolveTradeOutcome(candidate: CandidateSignal, candles: MarketC
   }
   const firstFullyClosedStart = (Math.floor(createdAt / timeframeSeconds) + 1) * timeframeSeconds;
   const ordered = [...candles]
-    .filter(c => Number.isFinite(c.epoch) && c.epoch >= firstFullyClosedStart && c.epoch + timeframeSeconds <= now && c.epoch + timeframeSeconds <= validUntil)
+    .filter(c => Number.isFinite(c.epoch) && c.epoch >= firstFullyClosedStart && c.epoch < validUntil && c.epoch + timeframeSeconds <= now)
     .sort((a, b) => a.epoch - b.epoch);
   let previous = -Infinity;
   for (const candle of ordered) {
@@ -31,10 +31,17 @@ export function resolveTradeOutcome(candidate: CandidateSignal, candles: MarketC
     previous = candle.epoch;
     const stopTouched = direction === "BUY" ? candle.low <= stopLoss : candle.high >= stopLoss;
     const targetTouched = direction === "BUY" ? candle.high >= takeProfit : candle.low <= takeProfit;
+    const crossesExpiry = candle.epoch + timeframeSeconds > validUntil;
+    if (crossesExpiry && (stopTouched || targetTouched)) {
+      return { status: "AMBIGUOUS", exitEpoch: candle.epoch, reason: "La bougie traverse l’expiration et un niveau : l’ordre temporel est inconnu." };
+    }
     if (stopTouched && targetTouched) return { status: "AMBIGUOUS", exitEpoch: candle.epoch, reason: "SL et TP présents dans la même bougie : leur ordre est inconnu." };
     if (stopTouched) return { status: "SL_HIT", exitPrice: stopLoss, exitEpoch: candle.epoch, resultR: -1 };
     if (targetTouched) return { status: "TP_HIT", exitPrice: takeProfit, exitEpoch: candle.epoch, resultR: Math.abs(takeProfit - entry) / riskDistance };
   }
   const checkedThrough = ordered.at(-1) ? ordered.at(-1)!.epoch + timeframeSeconds : firstFullyClosedStart;
-  return now >= validUntil ? { status: "EXPIRED", checkedThrough } : { status: "OPEN", checkedThrough };
+  const expiryCovered = !!ordered.length && ordered.at(-1)!.epoch + timeframeSeconds >= validUntil;
+  return now >= validUntil && expiryCovered
+    ? { status: "EXPIRED", checkedThrough }
+    : { status: "OPEN", checkedThrough };
 }
