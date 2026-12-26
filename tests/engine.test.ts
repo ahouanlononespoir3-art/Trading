@@ -30,7 +30,7 @@ function candidate(symbol: string, strategyId: StrategyId, direction: "BUY" | "S
     direction,
     entry,
     stopLoss: direction === "BUY" ? entry - riskDistance : entry + riskDistance,
-    takeProfits: direction === "BUY" ? [101, 102, 103] : [99, 98, 97],
+    takeProfit: direction === "BUY" ? 101 : 99,
     riskDistance,
     createdAt: 990,
     validUntil: 1200,
