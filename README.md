@@ -16,6 +16,24 @@ Application personnelle d'analyse des indices synthétiques Deriv. Interface fra
 - Niveaux théoriques SL et TP calculés en multiples d'ATR.
 - Agrégateur collectif bloqué tant que des métriques hors échantillon suffisantes ne sont pas disponibles.
 
+## Collecteur persistant (prototype local)
+
+Un collecteur Python indépendant du navigateur est disponible dans `collector/`. Il se connecte au WebSocket public Deriv, lit le catalogue réel `active_symbols`, résout les symboles uniquement à partir des noms effectivement renvoyés, s'abonne aux marchés reconnus et archive les ticks dans SQLite.
+
+Prérequis : Python 3.11+ et une connexion Internet.
+
+```bash
+python -m venv .venv
+# Windows : .venv\\Scripts\\activate
+# Linux/macOS : source .venv/bin/activate
+python -m pip install -r collector/requirements.txt
+python collector/collector.py
+```
+
+Variables facultatives : `DERIV_DB_PATH` (par défaut `data/deriv_ticks.sqlite3`), `DERIV_WS_URL`, `DERIV_APP_PING_SECONDS` et `LOG_LEVEL`. Le processus se reconnecte avec un délai progressif, journalise les événements et déduplique les ticks. Arrêt propre avec Ctrl+C.
+
+Ce collecteur est un prototype de service autonome, pas encore un service hébergé 24/7. Il ne crée aucun ordre. Le stockage SQLite local n'est pas partagé avec Vercel et les données ne sont pas accessibles au site tant qu'une API de lecture et un hébergement persistant ne sont pas ajoutés. Les correspondances ambiguës du catalogue sont volontairement ignorées plutôt que devinées.
+
 ## Stack
 - Next.js 15 / React 19 / TypeScript
 - Deriv WebSocket API
@@ -33,8 +51,8 @@ Cliquer sur « Connecter au flux public » pour établir la connexion. Le flux p
 Les résultats du moteur sont exclusivement des **candidats non validés** (`CANDIDATE_ONLY`, `NOT_BACKTESTED`). Ils ne constituent pas des signaux de trading prêts à exécuter. Les performances ne sont jamais inventées.
 
 Avant toute activation de vrais signaux, il reste à construire et valider :
-1. Tests unitaires et tests de non-régression des indicateurs et stratégies.
-2. Collecteur fiable de bougies historiques et stockage durable.
+1. Étendre les tests unitaires et tests de non-régression aux stratégies et aux scénarios de flux réels.
+2. Faire tourner et surveiller le collecteur autonome, puis ajouter la construction/validation des bougies et le stockage durable hébergé.
 3. Backtests chronologiques sans fuite de données, validation hors échantillon et walk-forward.
 4. Mesures par indice, période et régime : expectancy, profit factor, drawdown, stabilité et taille d'échantillon.
 5. Persistance de l'historique, rapports, notifications et surveillance du flux.
