@@ -217,10 +217,23 @@ test("trade resolver ignores the candle containing the candidate entry", () => {
   assert.equal(result.status, "OPEN");
 });
 
-test("trade resolver marks unresolved candidates expired after their validity window", () => {
+test("trade resolver does not expire a candidate without candle coverage", () => {
   const c = candidate("R_100", "ema-pullback");
   const result = resolveTradeOutcome(c, [], 1300);
+  assert.equal(result.status, "OPEN");
+});
+
+test("trade resolver expires only after closed candles cover the validity window", () => {
+  const c = candidate("R_100", "ema-pullback");
+  const candles = [1020,1080,1140].map(epoch => ({epoch,open:100,high:100.5,low:99.5,close:100}));
+  const result = resolveTradeOutcome(c, candles, 1300);
   assert.equal(result.status, "EXPIRED");
+});
+
+test("trade resolver marks a level touch in an expiry-crossing candle ambiguous", () => {
+  const c = {...candidate("R_100", "ema-pullback"), validUntil:1170};
+  const result = resolveTradeOutcome(c, [{epoch:1140,open:100,high:102,low:99.5,close:101}], 1300);
+  assert.equal(result.status, "AMBIGUOUS");
 });
 
 test("journal insertion is idempotent by candidate id", () => {
