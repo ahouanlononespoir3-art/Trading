@@ -182,21 +182,21 @@ import { resolveTradeOutcome } from "../src/lib/engine/trade-outcome";
 
 test("trade outcome records a single TP hit", () => {
   const c = candidate("R_100", "ema-pullback");
-  const result = resolveTradeOutcome(c, [{epoch:1000,open:100,high:102,low:99.5,close:101.5}], 1100);
+  const result = resolveTradeOutcome(c, [{epoch:1020,open:100,high:102,low:99.5,close:101.5}], 1100);
   assert.equal(result.status, "TP_HIT");
   if(result.status === "TP_HIT") assert.equal(result.resultR, 1);
 });
 
 test("trade outcome records an SL hit", () => {
   const c = candidate("R_100", "ema-pullback");
-  const result = resolveTradeOutcome(c, [{epoch:1000,open:100,high:100.5,low:98.5,close:99}], 1100);
+  const result = resolveTradeOutcome(c, [{epoch:1020,open:100,high:100.5,low:98.5,close:99}], 1100);
   assert.equal(result.status, "SL_HIT");
   if(result.status === "SL_HIT") assert.equal(result.resultR, -1);
 });
 
 test("trade outcome refuses to guess when TP and SL are in one candle", () => {
   const c = candidate("R_100", "ema-pullback");
-  const result = resolveTradeOutcome(c, [{epoch:1000,open:100,high:102,low:98,close:100}], 1100);
+  const result = resolveTradeOutcome(c, [{epoch:1020,open:100,high:102,low:98,close:100}], 1100);
   assert.equal(result.status, "AMBIGUOUS");
 });
 
@@ -204,4 +204,62 @@ test("trade outcome ignores candles before candidate creation", () => {
   const c = candidate("R_100", "ema-pullback");
   const result = resolveTradeOutcome(c, [{epoch:900,open:100,high:102,low:98,close:100}], 1100);
   assert.equal(result.status, "OPEN");
+});
+
+import { recordCandidate, updateJournalOutcome, summarizeJournal, parseJournal } from "../src/lib/engine/journal";
+
+test("trade resolver ignores the candle containing the candidate entry", () => {
+  const c = candidate("R_100", "ema-pullback");
+  const result = resolveTradeOutcome(c, [
+    {epoch:960,open:100,high:102,low:98,close:100},
+    {epoch:1020,open:100,high:100.5,low:99.5,close:100},
+  ], 1100);
+  assert.equal(result.status, "OPEN");
+});
+
+test("trade resolver marks unresolved candidates expired after their validity window", () => {
+  const c = candidate("R_100", "ema-pullback");
+  const result = resolveTradeOutcome(c, [], 1300);
+  assert.equal(result.status, "EXPIRED");
+});
+
+test("journal insertion is idempotent by candidate id", () => {
+  const c = candidate("R_100", "ema-pullback");
+  const once = recordCandidate([], c);
+  const twice = recordCandidate(once, c);
+  assert.equal(once.length, 1);
+  assert.equal(twice.length, 1);
+  assert.equal(twice[0].id, c.id);
+});
+
+test("journal terminal outcomes cannot be overwritten", () => {
+  const c = candidate("R_100", "ema-pullback");
+  const opened = recordCandidate([], c);
+  const won = updateJournalOutcome(opened, c.id, {status:"TP_HIT",exitPrice:101,exitEpoch:1080,resultR:1}, 1080);
+  const attemptedOverwrite = updateJournalOutcome(won, c.id, {status:"SL_HIT",exitPrice:99,exitEpoch:1140,resultR:-1}, 1140);
+  assert.equal(attemptedOverwrite[0].status, "TP_HIT");
+});
+
+test("journal statistics exclude open and ambiguous trades from win rate", () => {
+  const a = candidate("R_100", "ema-pullback");
+  const b = candidate("R_50", "rsi-reversal");
+  const c = candidate("R_75", "bollinger-reentry");
+  let journal = recordCandidate([], a);
+  journal = recordCandidate(journal, b);
+  journal = recordCandidate(journal, c);
+  journal = updateJournalOutcome(journal, a.id, {status:"TP_HIT",exitPrice:101,exitEpoch:1080,resultR:1}, 1080);
+  journal = updateJournalOutcome(journal, b.id, {status:"SL_HIT",exitPrice:99,exitEpoch:1080,resultR:-1}, 1080);
+  journal = updateJournalOutcome(journal, c.id, {status:"AMBIGUOUS",exitEpoch:1080,reason:"same candle"}, 1080);
+  const stats = summarizeJournal(journal);
+  assert.equal(stats.total, 3);
+  assert.equal(stats.decided, 2);
+  assert.equal(stats.winRatePercent, 50);
+  assert.equal(stats.netR, 0);
+  assert.equal(stats.open, 0);
+  assert.equal(stats.ambiguous, 1);
+});
+
+test("journal parser safely rejects corrupt persisted data", () => {
+  assert.deepEqual(parseJournal("{broken"), []);
+  assert.deepEqual(parseJournal(JSON.stringify({not:"an array"})), []);
 });
