@@ -14,7 +14,8 @@ Ce dossier contient un premier noyau TypeScript déterministe. Il ne passe aucun
 - Aucune donnée de performance n'est préremplie.
 - Les seuils sont des garde-fous techniques initiaux, pas des paramètres optimisés.
 - Le moteur attend des bougies OHLC fiables. Les ticks seuls ne suffisent pas.
-- Il faut encore construire le collecteur d'historique, les backtests chronologiques, les tests automatisés et le stockage durable avant d'autoriser des signaux réels.
+- Les tests déterministes du noyau (indicateurs, fraîcheur des données et garde-fous collectifs) sont exécutés par `npm test` et automatiquement avant `npm run build`. Ils ne remplacent pas les backtests chronologiques ni les validations statistiques.
+- Il faut encore construire le collecteur d'historique, les backtests chronologiques et le stockage durable avant d'autoriser des signaux réels.
 - Le moteur collectif exige désormais au moins deux stratégies indépendantes avec validations récentes, métriques finies et candidats encore valides; une seule stratégie ne peut pas produire un candidat collectif.
 
 ## Protocole avant promotion
