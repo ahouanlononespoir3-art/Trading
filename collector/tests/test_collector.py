@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from collector import TickStore, normalize, resolve_symbols
+from collector.collector import TickStore, normalize, resolve_symbols
 
 class CollectorTests(unittest.TestCase):
     def test_normalize_ignores_spacing_punctuation_and_index_suffix(self):
