@@ -8,7 +8,7 @@ const MAX_DRAWDOWN_R = 30;
 const MAX_VALIDATION_AGE_DAYS = 90;
 
 function isUsableCandidate(candidate: CandidateSignal, now: number): boolean {
-  const levels = [candidate.entry, candidate.stopLoss, ...candidate.takeProfits, candidate.riskDistance];
+  const levels = [candidate.entry, candidate.stopLoss, candidate.takeProfit, candidate.riskDistance];
   if (!candidate.symbol || !candidate.strategyId || !levels.every(Number.isFinite) ||
       candidate.entry <= 0 || candidate.riskDistance <= 0 ||
       !Number.isFinite(candidate.timeframeSeconds) || candidate.timeframeSeconds <= 0) return false;
@@ -18,14 +18,10 @@ function isUsableCandidate(candidate: CandidateSignal, now: number): boolean {
   if (Math.abs(actualRisk - candidate.riskDistance) > Math.max(candidate.riskDistance * 0.02, 1e-9)) return false;
   if (candidate.direction === "BUY") {
     return candidate.stopLoss < candidate.entry &&
-      candidate.takeProfits[0] > candidate.entry &&
-      candidate.takeProfits[1] > candidate.takeProfits[0] &&
-      candidate.takeProfits[2] > candidate.takeProfits[1];
+      candidate.takeProfit > candidate.entry;
   }
   return candidate.stopLoss > candidate.entry &&
-    candidate.takeProfits[0] < candidate.entry &&
-    candidate.takeProfits[1] < candidate.takeProfits[0] &&
-    candidate.takeProfits[2] < candidate.takeProfits[1];
+    candidate.takeProfit < candidate.entry;
 }
 
 function isUsableValidation(metric: AgentValidation, candidate: CandidateSignal, now: number): boolean {
@@ -98,11 +94,7 @@ export function buildCollectiveCandidate(
       })),
       entry: avg(c => c.entry),
       stopLoss: avg(c => c.stopLoss),
-      takeProfits: [
-        avg(c => c.takeProfits[0]),
-        avg(c => c.takeProfits[1]),
-        avg(c => c.takeProfits[2]),
-      ],
+      takeProfit: avg(c => c.takeProfit),
       createdAt: Math.max(...aligned.map(x => x.candidate.createdAt)),
       status: "CANDIDATE_ONLY",
       note: "Convergence pondérée d'au moins deux stratégies indépendantes, pour le même indice, disposant de résultats hors échantillon récents et suffisamment échantillonnés. Ce candidat n'est pas un signal publiable tant que le protocole de validation complet n'est pas terminé.",
