@@ -16,3 +16,6 @@
 
 .chartNavLabel{margin-left:8px!important}.chartViewBar button:disabled{opacity:.35;cursor:not-allowed}
 @media(max-width:700px){.chartNavLabel{margin-left:0!important}}
+
+.chart.candleChart{height:430px;background:#171c25;border-color:#303945}
+@media(max-width:700px){.chart.candleChart{height:320px}}
