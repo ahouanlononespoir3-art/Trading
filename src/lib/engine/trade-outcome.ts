@@ -21,12 +21,18 @@ export function resolveTradeOutcome(candidate: CandidateSignal, candles: MarketC
   const ordered = [...candles]
     .filter(c => Number.isFinite(c.epoch) && c.epoch >= firstFullyClosedStart && c.epoch < validUntil && c.epoch + timeframeSeconds <= now)
     .sort((a, b) => a.epoch - b.epoch);
+  if (ordered.length && ordered[0].epoch !== firstFullyClosedStart) {
+    return { status: "AMBIGUOUS", exitEpoch: ordered[0].epoch, reason: "La première bougie après l’entrée manque dans l’historique." };
+  }
   let previous = -Infinity;
   for (const candle of ordered) {
     if (![candle.open, candle.high, candle.low, candle.close].every(Number.isFinite) ||
         candle.low <= 0 || candle.high < Math.max(candle.open, candle.close, candle.low) ||
         candle.low > Math.min(candle.open, candle.close, candle.high) || candle.epoch <= previous) {
       return { status: "AMBIGUOUS", exitEpoch: candle.epoch, reason: "Historique OHLC invalide ou désordonné." };
+    }
+    if (previous !== -Infinity && candle.epoch - previous !== timeframeSeconds) {
+      return { status: "AMBIGUOUS", exitEpoch: candle.epoch, reason: "Trou dans les bougies : le résultat ne peut pas être confirmé." };
     }
     previous = candle.epoch;
     const stopTouched = direction === "BUY" ? candle.low <= stopLoss : candle.high >= stopLoss;
