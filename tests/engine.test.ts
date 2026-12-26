@@ -108,5 +108,5 @@ test("strategy engine refuses stale market snapshots", () => {
   }, 1100);
   assert.equal(result.length, 5);
   assert.ok(result.every(item => item.candidate === null));
-  assert.ok(result.every(item => item.reason.includes("périmé")));
+  assert.ok(result.every(item => item.reason.includes("ancienne")));
 });
