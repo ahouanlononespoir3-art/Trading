@@ -6,10 +6,10 @@ Application personnelle d'analyse des indices synthétiques Deriv. Interface fra
 - Tableau de bord et navigation mobile/ordinateur.
 - Connexion au WebSocket public Deriv en lecture seule, sans App ID ni authentification.
 - Lecture du catalogue `active_symbols` et abonnement aux ticks des 20 indices ciblés.
-- Affichage des cours uniquement à réception de données réelles.
+- Affichage des cours uniquement à réception de données réelles, avec mini-courbe des derniers ticks par indice.
 - Demande à la demande de 300 bougies M1 sur l'indice sélectionné.
 - Cinq détecteurs techniques initiaux : EMA pullback, RSI reversal, Bollinger re-entry, Donchian breakout et momentum expansion.
-- Contrôles de fraîcheur, cohérence OHLC, chronologie et déviation du prix.
+- Contrôles de fraîcheur, cohérence OHLC, clôture des bougies, chronologie, trous de données et déviation du prix.
 - Niveaux théoriques SL et TP calculés en multiples d'ATR.
 - Agrégateur collectif bloqué tant que des métriques hors échantillon suffisantes ne sont pas disponibles.
 
