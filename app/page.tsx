@@ -7,7 +7,7 @@ const markets:Market[]=[
 ...[10,25,50,75,100].map(n=>({name:`Volatility ${n} (1s)`,group:"Volatility 1s",aliases:[`Volatility ${n} (1s) Index`,`Volatility ${n} (1s)`],state:"waiting" as const})),
 ...[300,500,600,900].map(n=>({name:`Boom ${n}`,group:"Boom",aliases:[`Boom ${n} Index`],state:"waiting" as const})),
 ...[300,500,600,900].map(n=>({name:`Crash ${n}`,group:"Crash",aliases:[`Crash ${n} Index`],state:"waiting" as const})),
-{name:"Step Index",group:"Autres",aliases:["Step Index"],state:"waiting" as const},{name:"Range Break",group:"Autres",aliases:["Range Break","Range Break 100","Range Break 100 Index","Range Break 200","Range Break 200 Index"],state:"waiting" as const}
+{name:"Step Index 100",group:"Step",aliases:["Step Index 100","Step Index 100 Index"],state:"waiting" as const},{name:"Range Break 100",group:"Range Break",aliases:["Range Break 100","Range Break 100 Index"],state:"waiting" as const}
 ];
 const tabs=["Vue d’ensemble","Marchés","Signaux individuels","Signaux collectifs","Agents IA","Laboratoire","Performances","Historique","Notifications","Paramètres"];
 const agents=[["Trend Rider","EMA · ADX · Supertrend"],["Structure Pro","BOS · CHoCH · Retest"],["SMC / ICT","Sweep · FVG · Order blocks"],["Mean Reversion","RSI · Bollinger"],["Breakout Hunter","ATR · Donchian"],["Scalper","Momentum · Pullback"],["Pattern Lab","Triangles · Flags · Wedges"],["Quant Analyst","Z-score · Markov · Kalman"],["ML Classifier","Random Forest · XGBoost"],["Ensemble","Pondération par résultats"]];
