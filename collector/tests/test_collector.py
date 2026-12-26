@@ -1,4 +1,3 @@
-import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -35,6 +34,19 @@ class CollectorTests(unittest.TestCase):
             self.assertFalse(store.save_tick({"symbol": "R_10", "epoch": 101, "quote": "0"}))
             count = store.db.execute("SELECT COUNT(*) FROM ticks").fetchone()[0]
             self.assertEqual(count, 1)
+            store.close()
+
+    def test_m1_candles_are_correct_with_out_of_order_ticks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = TickStore(Path(directory) / "ticks.sqlite3")
+            store.save_tick({"symbol": "R_10", "epoch": 110, "quote": "105"})
+            store.save_tick({"symbol": "R_10", "epoch": 101, "quote": "100"})
+            store.save_tick({"symbol": "R_10", "epoch": 120, "quote": "107"})
+            row = store.db.execute(
+                "SELECT open,high,low,close,tick_count FROM candles_m1 WHERE symbol=? AND bucket_epoch=?",
+                ("R_10", 60),
+            ).fetchone()
+            self.assertEqual(row, ("100", 107.0, 100.0, "107", 3))
             store.close()
 
 if __name__ == "__main__":
