@@ -1,0 +1,84 @@
+import { atr, bollinger, donchian, ema, rsi } from "./indicators";
+import type { CandidateSignal, MarketSnapshot, StrategyEvaluation, StrategyId } from "./types";
+
+const MIN_CANDLES = 100;
+const MAX_TICK_AGE_SECONDS = 15;
+const labels: Record<StrategyId, string> = {
+  "ema-pullback": "EMA Trend Pullback",
+  "rsi-reversal": "RSI Reversal",
+  "bollinger-reentry": "Bollinger Re-entry",
+  "donchian-breakout": "Donchian Breakout",
+  "momentum-expansion": "Momentum Expansion",
+};
+
+function reject(strategyId: StrategyId, reason: string): StrategyEvaluation {
+  return { strategyId, label: labels[strategyId], candidate: null, reason };
+}
+
+function buildCandidate(snapshot: MarketSnapshot, strategyId: StrategyId, direction: "BUY" | "SELL", atrValue: number, rationale: string[]): CandidateSignal | null {
+  const last = snapshot.candles.at(-1);
+  if (!last || !Number.isFinite(atrValue) || atrValue <= 0) return null;
+  const entry = last.close;
+  // Reject a quote that has already travelled materially away from the candle close.
+  if (Math.abs(snapshot.currentPrice - entry) > atrValue * 0.25) return null;
+  const riskDistance = atrValue * 1.5;
+  const stopLoss = direction === "BUY" ? entry - riskDistance : entry + riskDistance;
+  const levels = [1, 2, 3].map(r => direction === "BUY" ? entry + riskDistance * r : entry - riskDistance * r) as [number, number, number];
+  const createdAt = snapshot.lastTickEpoch;
+  return {
+    id: [snapshot.symbol, strategyId, direction, createdAt].join(":"),
+    symbol: snapshot.symbol, displayName: snapshot.displayName, strategyId, direction,
+    entry, stopLoss, takeProfits: levels, riskDistance, createdAt,
+    validUntil: createdAt + snapshot.timeframeSeconds * 2,
+    timeframeSeconds: snapshot.timeframeSeconds, rationale,
+    status: "CANDIDATE_ONLY", validation: "NOT_BACKTESTED",
+  };
+}
+
+export function evaluateStrategies(snapshot: MarketSnapshot, now = Math.floor(Date.now() / 1000)): StrategyEvaluation[] {
+  const { candles, timeframeSeconds, lastTickEpoch, currentPrice } = snapshot;
+  const base: StrategyId[] = ["ema-pullback", "rsi-reversal", "bollinger-reentry", "donchian-breakout", "momentum-expansion"];
+  if (!snapshot.symbol || !Number.isFinite(currentPrice) || currentPrice <= 0) return base.map(id => reject(id, "Cours invalide."));
+  if (candles.length < MIN_CANDLES) return base.map(id => reject(id, `Historique insuffisant : ${candles.length}/${MIN_CANDLES} bougies.`));
+  if (now - lastTickEpoch > MAX_TICK_AGE_SECONDS || now < lastTickEpoch - 2) return base.map(id => reject(id, "Flux de ticks périmé ou horodatage incohérent."));
+  if (now - candles[candles.length - 1].epoch > timeframeSeconds * 2) return base.map(id => reject(id, "Dernière bougie trop ancienne."));
+  for (let i = 0; i < candles.length; i++) {
+    const c = candles[i];
+    if (![c.open,c.high,c.low,c.close,c.epoch].every(Number.isFinite) || c.high < Math.max(c.open,c.close,c.low) || c.low > Math.min(c.open,c.close,c.high)) {
+      return base.map(id => reject(id, "Historique OHLC invalide."));
+    }
+    if (i && c.epoch <= candles[i - 1].epoch) return base.map(id => reject(id, "Horodatages OHLC non croissants."));
+  }
+  const closes = candles.map(c => c.close), last = candles.length - 1, prev = last - 1;
+  const atrs = atr(candles, 14), a = atrs[last];
+  if (!Number.isFinite(a) || a <= 0) return base.map(id => reject(id, "ATR indisponible ou nul."));
+  const output: StrategyEvaluation[] = [];
+  const add = (id: StrategyId, direction: "BUY" | "SELL" | null, why: string[]) => {
+    if (!direction) { output.push(reject(id, "Conditions d’entrée non réunies.")); return; }
+    const candidate = buildCandidate(snapshot, id, direction, a, why);
+    output.push(candidate ? { strategyId:id, label:labels[id], candidate, reason:"Configuration détectée — candidate non validée." } : reject(id, "Le prix a déjà trop dévié de l’entrée théorique."));
+  };
+
+  const e20 = ema(closes,20), e50 = ema(closes,50);
+  const trend = e20[last] > e50[last] && closes[prev] <= e20[prev] && closes[last] > e20[last] && candles[last].low <= e20[last]
+    ? "BUY" : e20[last] < e50[last] && closes[prev] >= e20[prev] && closes[last] < e20[last] && candles[last].high >= e20[last] ? "SELL" : null;
+  add("ema-pullback", trend, ["EMA 20 et EMA 50 alignées.", "Retour vers EMA 20 puis clôture dans le sens de la tendance."]);
+
+  const rsis = rsi(closes,14);
+  const reversal = rsis[last] < 25 && closes[last] > candles[prev].high ? "BUY" : rsis[last] > 75 && closes[last] < candles[prev].low ? "SELL" : null;
+  add("rsi-reversal", reversal, ["RSI extrême.", "Clôture de confirmation au-delà de la bougie précédente."]);
+
+  const bands = bollinger(closes,20,2);
+  const reentry = closes[prev] < bands.lower[prev] && closes[last] > bands.lower[last] ? "BUY"
+    : closes[prev] > bands.upper[prev] && closes[last] < bands.upper[last] ? "SELL" : null;
+  add("bollinger-reentry", reentry, ["Réintégration des bandes de Bollinger après une clôture extérieure."]);
+
+  const channel = donchian(candles,20);
+  const breakout = closes[last] > channel.high[last] ? "BUY" : closes[last] < channel.low[last] ? "SELL" : null;
+  add("donchian-breakout", breakout, ["Clôture au-delà du canal Donchian des 20 bougies précédentes."]);
+
+  const momentum = closes[last] - closes[last-3];
+  const expansion = momentum > a * 1.2 ? "BUY" : momentum < -a * 1.2 ? "SELL" : null;
+  add("momentum-expansion", expansion, ["Déplacement directionnel récent supérieur à 1,2 ATR."]);
+  return output;
+}
