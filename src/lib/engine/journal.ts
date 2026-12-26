@@ -58,7 +58,7 @@ export function summarizeJournal(entries: JournalEntry[]): JournalStats {
   const wins = entries.filter(e => e.status === "TP_HIT");
   const losses = entries.filter(e => e.status === "SL_HIT");
   const decided = wins.length + losses.length;
-  const netR = [...wins, ...losses].reduce((sum, entry) => sum + entry.outcome.resultR, 0);
+  const netR = [...wins, ...losses].reduce((sum, entry) =>\n    entry.outcome.status === "TP_HIT" || entry.outcome.status === "SL_HIT" ? sum + entry.outcome.resultR : sum, 0);
   return {
     total: entries.length,
     open: entries.filter(e => e.status === "OPEN").length,
