@@ -1,1 +1,23 @@
-{"name":"deriv-intelligence","version":"1.0.0","private":true,"scripts":{"dev":"next dev","build":"next build","start":"next start"},"dependencies":{"next":"15.5.9","react":"19.1.0","react-dom":"19.1.0"},"devDependencies":{"@types/node":"^22.15.0","@types/react":"^19.0.12","@types/react-dom":"^19.0.4","typescript":"^5.8.2"}}
+{
+  "name": "deriv-intelligence",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test:engine": "tsc --noEmit false --outDir .test-dist --module commonjs --moduleResolution node --target es2022 --esModuleInterop --skipLibCheck --strict src/lib/engine/types.ts src/lib/engine/indicators.ts src/lib/engine/strategies.ts src/lib/engine/collective.ts tests/engine.test.ts",
+    "prebuild": "npm run test:engine"
+  },
+  "dependencies": {
+    "next": "15.5.9",
+    "react": "19.1.0",
+    "react-dom": "19.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.0.12",
+    "@types/react-dom": "^19.0.4",
+    "typescript": "^5.8.2"
+  }
+}
