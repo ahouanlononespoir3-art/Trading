@@ -44,8 +44,8 @@ TARGETS = (
     Target("crash-500", ("Crash 500 Index", "Crash 500")),
     Target("crash-600", ("Crash 600 Index", "Crash 600")),
     Target("crash-900", ("Crash 900 Index", "Crash 900")),
-    Target("step-index", ("Step Index",)),
-    Target("range-break", ("Range Break", "Range Break 100", "Range Break 100 Index", "Range Break 200", "Range Break 200 Index")),
+    Target("step-index", ("Step Index 100", "Step Index")),
+    Target("range-break", ("Range Break 100", "Range Break 100 Index")),
 )
 
 def normalize(value: Any) -> str:
