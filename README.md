@@ -4,7 +4,7 @@ Application personnelle d'analyse des indices synthétiques Deriv. Interface fra
 
 ## Fonctionnalités présentes
 - Tableau de bord et navigation mobile/ordinateur.
-- Connexion WebSocket Deriv en lecture seule avec App ID saisi dans l'interface.
+- Connexion au WebSocket public Deriv en lecture seule, sans App ID ni authentification.
 - Lecture du catalogue `active_symbols` et abonnement aux ticks des 20 indices ciblés.
 - Affichage des cours uniquement à réception de données réelles.
 - Demande à la demande de 300 bougies M1 sur l'indice sélectionné.
@@ -24,7 +24,7 @@ npm install
 npm run dev
 ```
 
-Saisir un App ID Deriv dans l'interface pour établir la connexion. L'App ID est conservé dans le stockage local du navigateur. Aucun token de compte, mot de passe ou identifiant de trading n'est demandé. Aucun ordre n'est envoyé.
+Cliquer sur « Connecter au flux public » pour établir la connexion. Le flux public Deriv ne nécessite aucun App ID, token, mot de passe ou identifiant de trading. Aucun ordre n'est envoyé.
 
 ## Statut important
 Les résultats du moteur sont exclusivement des **candidats non validés** (`CANDIDATE_ONLY`, `NOT_BACKTESTED`). Ils ne constituent pas des signaux de trading prêts à exécuter. Les performances ne sont jamais inventées.
@@ -35,6 +35,6 @@ Avant toute activation de vrais signaux, il reste à construire et valider :
 3. Backtests chronologiques sans fuite de données, validation hors échantillon et walk-forward.
 4. Mesures par indice, période et régime : expectancy, profit factor, drawdown, stabilité et taille d'échantillon.
 5. Persistance de l'historique, rapports, notifications et surveillance du flux.
-6. Validation des 20 symboles Deriv réels et de leur disponibilité depuis le compte / App ID utilisé.
+6. Validation effective des 20 symboles Deriv et mesure de la stabilité des abonnements simultanés.
 
 Le noyau d'analyse et ses garde-fous sont décrits dans [src/lib/engine/README.md](src/lib/engine/README.md).
