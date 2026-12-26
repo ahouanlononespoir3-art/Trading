@@ -4,7 +4,7 @@ import asyncio
 import os
 import sqlite3
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +19,14 @@ def connect_readonly() -> sqlite3.Connection:
     db = sqlite3.connect(f"file:{DB_PATH.resolve()}?mode=ro", uri=True, timeout=3)
     db.row_factory = sqlite3.Row
     return db
+
+@contextmanager
+def read_db():
+    db = connect_readonly()
+    try:
+        yield db
+    finally:
+        db.close()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -55,7 +63,7 @@ app.add_middleware(
 
 @app.get("/health")
 def health() -> dict[str, Any]:
-    with connect_readonly() as db:
+    with read_db() as db:
         row = db.execute("SELECT MAX(epoch) AS latest_epoch, COUNT(*) AS total_ticks FROM ticks").fetchone()
         events = db.execute(
             "SELECT at_ms,level,message FROM collector_events ORDER BY id DESC LIMIT 8"
