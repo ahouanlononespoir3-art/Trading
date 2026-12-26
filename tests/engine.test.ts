@@ -114,13 +114,12 @@ test("strategy engine refuses stale market snapshots", () => {
 test("strategy engine excludes the still-open candle and refuses future data", () => {
   const now = 10000;
   const candles = Array.from({ length: 120 }, (_, i) => ({
-    epoch: 1000 + i * 60,
+    epoch: i < 99 ? now - (120 - i) * 60 : now + (i - 98) * 60,
     open: 100,
     high: 101,
     low: 99,
     close: 100,
   }));
-  candles[119].epoch = now + 60;
   const result = evaluateStrategies({
     symbol: "R_100",
     displayName: "Volatility 100 Index",
