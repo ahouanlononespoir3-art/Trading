@@ -22,9 +22,9 @@ export type WorkspaceCandidate = {
   stop_loss: number;
   take_profit: number;
   candle_at: string;
-  rationale: string[] | Record<string, unknown>;
+  rationale?: unknown;
   status: string;
-  created_at: string;
+  created_at?: string | null;
 };
 
 export type WorkspaceSnapshot = {
@@ -67,8 +67,8 @@ export async function loadWorkspaceSnapshot(): Promise<WorkspaceSnapshot> {
       ? candidatesPayload.filter((item): item is WorkspaceCandidate =>
           isRecord(item) && typeof item.id === "number" && Number.isSafeInteger(item.id) && typeof item.symbol === "string" &&
           typeof item.market_name === "string" && typeof item.timeframe === "string" &&
-          typeof item.strategy === "string" && typeof item.created_at === "string" && typeof item.candle_at === "string" &&
-          typeof item.status === "string" && (item.direction === "long" || item.direction === "short") &&
+          typeof item.strategy === "string" && typeof item.candle_at === "string" &&
+          (item.created_at === undefined || item.created_at === null || typeof item.created_at === "string") && typeof item.status === "string" && (item.direction === "long" || item.direction === "short") &&
           [item.entry, item.stop_loss, item.take_profit].every(value => typeof value === "number" && Number.isFinite(value)))
       : [];
     return { connection: "CONNECTED", scan, candidates, error: null };
