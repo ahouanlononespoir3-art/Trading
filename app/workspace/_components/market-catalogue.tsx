@@ -15,8 +15,25 @@ export function MarketCatalogue() {
   const [group, setGroup] = useState("ALL");
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [favorites, setFavorites] = useState<string[]>([]);
+  const [favoritesReady, setFavoritesReady] = useState(false);
   const [retry, setRetry] = useState(0);
   const [diagnostics, setDiagnostics] = useState({ invalidRows: 0, duplicateSymbols: 0 });
+
+  useEffect(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem("deriv-intelligence-market-favorites-v1") ?? "[]");
+      if (Array.isArray(stored)) setFavorites(stored.filter((item): item is string => typeof item === "string"));
+    } catch {
+      setFavorites([]);
+    } finally {
+      setFavoritesReady(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!favoritesReady) return;
+    try { localStorage.setItem("deriv-intelligence-market-favorites-v1", JSON.stringify(favorites)); } catch { /* optional local preference */ }
+  }, [favorites, favoritesReady]);
 
   useEffect(() => {
     let cancelled = false;
@@ -120,7 +137,8 @@ export function MarketCatalogue() {
     <div className="workspace-panel-body">
       {state === "ERROR" && <div className="workspace-alert">{error}<button className="workspace-retry" onClick={() => setRetry(value => value + 1)}>Réessayer</button></div>}
       {state === "CONNECTING" && <div className="workspace-empty"><strong>Connexion au catalogue Deriv…</strong><p>Récupération des symboles disponibles. Aucun symbole n'est supposé ou inventé.</p></div>}
-      {state === "READY" && <>
+      {state === "READY" && instruments.length === 0 && <div className="workspace-empty"><strong>Aucun indice synthétique reçu</strong><p>Le catalogue a répondu, mais aucune ligne n’a été classée comme synthetic_index. Vérifie le flux Deriv et ses métadonnées.</p></div>}
+      {state === "READY" && instruments.length > 0 && <>
         <div className="workspace-market-controls">
           <input aria-label="Rechercher un marché" value={query} onChange={event => setQuery(event.target.value)} placeholder="Rechercher un nom ou un symbole…" />
           <select aria-label="Filtrer par famille" value={group} onChange={event => setGroup(event.target.value)}>
