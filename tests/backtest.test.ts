@@ -170,3 +170,19 @@ test("walk-forward never uses the next fold to decide a trade from the previous 
   assert.ok(boundaryTrades.every(trade => trade.outcome === "OPEN"));
   assert.equal(boundaryTrades.some(trade => trade.outcome === "TP_HIT"), false);
 });
+
+
+test("walk-forward creates the exact requested fold count for uneven partitions", () => {
+  const result = runWalkForwardBacktest({
+    symbol: "R_100", displayName: "Volatility 100 Index",
+    timeframeSeconds: 60, candles: flatHistory(150),
+    warmupFraction: 0.895, foldCount: 5, minimumCandles: 150,
+  });
+  assert.equal(result.status, "COMPLETED");
+  assert.equal(result.foldCount, 5);
+  assert.equal(result.folds.length, 5);
+  assert.deepEqual(result.folds.map(fold => fold.testCandles), [3, 3, 3, 3, 4]);
+  for (let i = 1; i < result.folds.length; i++) {
+    assert.equal(result.folds[i].testStartEpoch, result.folds[i - 1].testEndEpoch);
+  }
+});
