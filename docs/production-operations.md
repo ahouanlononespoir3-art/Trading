@@ -48,7 +48,7 @@ The local research engine now provides a first repeated walk-forward layer:
 - per-window and per-strategy counts, expectancy in R, profit factor, net R and drawdown;
 - configurable round-trip spread, per-side slippage and per-side commission, all expressed in R-equivalent units and deducted from decided TP/SL trades only;
 - adverse stop-gap fills at the candle opening price, while target-gap fills are conservatively capped at the TP level;
-- Wilson 95% confidence intervals for the net-positive trade rate, with no interval shown when there are no decided trades;
+- Wilson 95% confidence intervals for the net-positive trade rate, with no interval shown when there are no decided trades; this interval is descriptive and may be overconfident when signals are correlated or overlapping;
 - TP-first, SL-first, same-candle ambiguity, expiry, open and incomplete-history outcomes.
 
 This is a material improvement, not full strategy validation. The cost inputs default to zero and must be populated from measured Deriv contract/account conditions; zero must never be interpreted as free execution. Remaining work before any performance claim:
