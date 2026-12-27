@@ -319,3 +319,24 @@ test("journal parser safely rejects corrupt persisted data", () => {
   assert.deepEqual(parseJournal("{broken"), []);
   assert.deepEqual(parseJournal(JSON.stringify({not:"an array"})), []);
 });
+
+
+test("trade resolver refuses fractional candle timestamps instead of silently skipping them", () => {
+  const c = candidate("R_100", "ema-pullback");
+  const result = resolveTradeOutcome(c, [
+    {epoch:1020.5,open:100,high:102,low:99,close:101},
+    {epoch:1080,open:100,high:100.5,low:99.5,close:100},
+  ], 1100);
+  assert.equal(result.status, "OPEN");
+  if (result.status === "OPEN") assert.ok(result.note?.includes("Horodatage"));
+});
+
+test("trade resolver refuses candle timestamps outside the timeframe grid", () => {
+  const c = candidate("R_100", "ema-pullback");
+  const result = resolveTradeOutcome(c, [
+    {epoch:1021,open:100,high:102,low:99,close:101},
+    {epoch:1080,open:100,high:100.5,low:99.5,close:100},
+  ], 1100);
+  assert.equal(result.status, "OPEN");
+  if (result.status === "OPEN") assert.ok(result.note?.includes("non aligné"));
+});
