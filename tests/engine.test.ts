@@ -347,12 +347,12 @@ test("risk levels use recent swing structure and a reward-to-risk floor for BUY"
     epoch: 1_000 + i * 60,
     open: 100,
     high: i === 20 ? 104 : 102,
-    low: i === 18 ? 97 : 99,
+    low: i === 18 ? 98.5 : 99,
     close: 100,
   }));
   const levels = calculateRiskLevels(candles, 100, "BUY", 1);
   assert.ok(levels);
-  assert.ok(levels.stopLoss < 97);
+  assert.ok(levels.stopLoss < 98.5);
   assert.ok(levels.takeProfit > 100);
   assert.ok((levels.takeProfit - 100) / levels.riskDistance >= 1.8 - 1e-9);
   assert.ok((levels.takeProfit - 100) / levels.riskDistance <= 3 + 1e-9);
@@ -362,13 +362,13 @@ test("risk levels mirror structure for SELL", () => {
   const candles = Array.from({ length: 25 }, (_, i) => ({
     epoch: 1_000 + i * 60,
     open: 100,
-    high: i === 18 ? 103 : 101,
+    high: i === 18 ? 101.5 : 101,
     low: i === 20 ? 96 : 98,
     close: 100,
   }));
   const levels = calculateRiskLevels(candles, 100, "SELL", 1);
   assert.ok(levels);
-  assert.ok(levels.stopLoss > 103);
+  assert.ok(levels.stopLoss > 101.5);
   assert.ok(levels.takeProfit < 100);
   assert.ok((100 - levels.takeProfit) / levels.riskDistance >= 1.8 - 1e-9);
   assert.ok((100 - levels.takeProfit) / levels.riskDistance <= 3 + 1e-9);
