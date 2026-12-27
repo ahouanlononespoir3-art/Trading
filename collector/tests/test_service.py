@@ -61,8 +61,8 @@ class CollectorServiceTests(unittest.TestCase):
         self.assertEqual(result["count"], 1)
         self.assertEqual(result["candles"][0]["bucket_epoch"], closed_bucket)
         self.assertEqual(result["candles"][0]["open"], "100")
-        self.assertEqual(result["candles"][0]["high"], "105.0")
-        self.assertEqual(result["candles"][0]["low"], "100.0")
+        self.assertEqual(result["candles"][0]["high"], 105.0)
+        self.assertEqual(result["candles"][0]["low"], 100.0)
         self.assertEqual(result["candles"][0]["close"], "105")
 
     def test_higher_timeframe_aggregates_only_complete_contiguous_m1_candles(self):
