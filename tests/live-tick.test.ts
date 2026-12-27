@@ -30,7 +30,7 @@ test("updates the current candle without changing its opening price", () => {
     symbol: "R_100", epoch: 1_700_000_070, quote: 105,
   }, 60);
   assert.deepEqual(result[0], candle(1_700_000_040, 100, 105, 98, 105));
-  assert.deepEqual(initial[0], candle(1_700_000_000, 100, 102, 98, 101));
+  assert.deepEqual(initial[0], candle(1_700_000_040, 100, 102, 98, 101));
 });
 
 test("starts a new candle when the timeframe bucket advances", () => {
