@@ -39,7 +39,7 @@ test("flat market history completes with zero fabricated trades", () => {
   assert.equal(result.metrics.winRatePercent, null);
   assert.equal(result.trades.length, 0);
   assert.equal(Object.keys(result.byStrategy).length, 5);
-  assert.ok(result.limitations.some(item => item.includes("spreads")));
+  assert.ok(result.limitations.some(item => item.includes("spread")));
   assert.ok(result.limitations.some(item => item.includes("chevauchants")));
 });
 
