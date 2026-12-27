@@ -1,6 +1,6 @@
 # Production operations — Deriv Intelligence
 
-Last verified: 2026-12-27 19:19 UTC. This is an operational snapshot, not a performance claim.
+Last verified: 2026-12-27 20:04 UTC. This is an operational snapshot, not a performance claim.
 
 ## Architecture
 
@@ -26,12 +26,11 @@ Last verified: 2026-12-27 19:19 UTC. This is an operational snapshot, not a perf
 At 2026-12-27 20:04 UTC (before the extended-history change is deployed):
 
 - Cron job was active with a 10-minute schedule.
-- 18 cron invocations were recorded from 16:20 through 19:10 UTC: 18 succeeded, 0 failed, 0 gaps longer than 15 minutes; the largest observed interval was 10 minutes. This is the observed period since the first recorded run, **not 18 runs over a full 24 hours**.
-- The database had recorded 22 completed scans since the worker was introduced in this observation window. The latest scan at 20:00 UTC resolved 20/20 markets, completed 100 history requests, evaluated 500 strategy/timeframe combinations, and stored 20 candidate rows; all 100 history requests succeeded.
-- Average scan duration was approximately 38.38 seconds.
+- The 19:40, 19:50, and 20:00 UTC cron invocations all succeeded, with the expected 10-minute interval.
+- The latest scan at 20:00 UTC resolved 20/20 markets, completed 100 history requests, evaluated 500 strategy/timeframe combinations, and stored 20 candidate rows; all 100 history requests succeeded.
 - The currently deployed Edge Function was version 4. The 19:40, 19:50, and 20:00 UTC post-version-4 scans all completed with 20/20 markets and zero failed history tasks.
-- All 663 rows had status `CANDIDATE_ONLY`. Candidate rows can be correlated or overlapping observations; they must not be described as 663 unique trades.
-- Vercel's latest production deployment for the verified `main` commit was `READY`; GitHub CI for that commit completed successfully. Vercel runtime error aggregation reported no runtime errors in the selected 24-hour window at the time of the check.
+- Candidate rows remain `CANDIDATE_ONLY`; repeated observations may overlap and must not be presented as unique executed trades.
+- Vercel production deployment for commit `4114b415` is `READY`; the build passed all 50 engine tests and the Next.js production build. GitHub CI for the commit completed successfully. Vercel reported no runtime errors in the last-hour check.
 - All four application tables above had RLS enabled. The Supabase health advisor returned no findings. The performance advisor reported four unused indexes on legacy `app_private` tables; these are informational and should not be dropped until their usage is assessed over a longer stable period.
 
 ## Strategy validation status
