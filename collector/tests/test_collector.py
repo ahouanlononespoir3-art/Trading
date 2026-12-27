@@ -61,6 +61,17 @@ class CollectorTests(unittest.TestCase):
             self.assertEqual(count, 1)
             store.close()
 
+    def test_retention_prunes_raw_ticks_but_preserves_aggregated_candles(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = TickStore(Path(directory) / "ticks.sqlite3")
+            store.save_tick({"symbol": "R_10", "epoch": 100, "quote": "100"})
+            store.save_tick({"symbol": "R_10", "epoch": 200, "quote": "105"})
+            removed = store.prune_old_ticks(150)
+            self.assertEqual(removed, 1)
+            self.assertEqual(store.db.execute("SELECT COUNT(*) FROM ticks").fetchone()[0], 1)
+            self.assertEqual(store.db.execute("SELECT COUNT(*) FROM candles_m1").fetchone()[0], 2)
+            store.close()
+
     def test_m1_candles_are_correct_with_out_of_order_ticks(self):
         with tempfile.TemporaryDirectory() as directory:
             store = TickStore(Path(directory) / "ticks.sqlite3")

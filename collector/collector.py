@@ -19,6 +19,8 @@ WS_URL = os.getenv("DERIV_WS_URL", "wss://api.derivws.com/trading/v1/options/ws/
 DB_PATH = Path(os.getenv("DERIV_DB_PATH", "data/deriv_ticks.sqlite3"))
 PING_SECONDS = int(os.getenv("DERIV_APP_PING_SECONDS", "30"))
 MAX_BACKOFF_SECONDS = 60
+TICK_RETENTION_DAYS = max(7, int(os.getenv("DERIV_TICK_RETENTION_DAYS", "30")))
+RETENTION_INTERVAL_SECONDS = 6 * 60 * 60
 LOG = logging.getLogger("deriv-collector")
 
 @dataclass(frozen=True)
@@ -168,6 +170,14 @@ class TickStore:
         self.db.commit()
         return inserted
 
+    def prune_old_ticks(self, before_epoch: int) -> int:
+        """Bound raw tick and event storage while preserving aggregated M1 candles."""
+        cursor = self.db.execute("DELETE FROM ticks WHERE epoch < ?", (before_epoch,))
+        removed = cursor.rowcount
+        self.db.execute("DELETE FROM collector_events WHERE at_ms < ?", (before_epoch * 1000,))
+        self.db.commit()
+        return removed
+
     def event(self, level: str, message: str) -> None:
         self.db.execute(
             "INSERT INTO collector_events(at_ms,level,message) VALUES(?,?,?)",
@@ -183,8 +193,21 @@ async def application_heartbeat(ws: Any) -> None:
         await asyncio.sleep(PING_SECONDS)
         await ws.send(json.dumps({"ping": 1}))
 
+async def retention_maintenance(store: TickStore, stop: asyncio.Event) -> None:
+    while not stop.is_set():
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=RETENTION_INTERVAL_SECONDS)
+        except asyncio.TimeoutError:
+            cutoff = int(time.time()) - TICK_RETENTION_DAYS * 86400
+            removed = store.prune_old_ticks(cutoff)
+            LOG.info("Retention cleanup removed %d raw ticks older than %d days", removed, TICK_RETENTION_DAYS)
+
+
 async def run_collector(stop: asyncio.Event) -> None:
     store = TickStore()
+    cutoff = int(time.time()) - TICK_RETENTION_DAYS * 86400
+    store.prune_old_ticks(cutoff)
+    maintenance = asyncio.create_task(retention_maintenance(store, stop), name="deriv-retention-maintenance")
     attempt = 0
     try:
         while not stop.is_set():
@@ -252,6 +275,8 @@ async def run_collector(stop: asyncio.Event) -> None:
                     heartbeat.cancel()
                     await asyncio.gather(heartbeat, return_exceptions=True)
     finally:
+        maintenance.cancel()
+        await asyncio.gather(maintenance, return_exceptions=True)
         store.event("INFO", "Collector stopped")
         store.close()
 

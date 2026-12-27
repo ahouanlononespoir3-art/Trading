@@ -30,7 +30,7 @@ python -m pip install -r collector/requirements.txt
 python collector/collector.py
 ```
 
-Variables facultatives : `DERIV_DB_PATH` (par défaut `data/deriv_ticks.sqlite3`), `DERIV_WS_URL`, `DERIV_APP_PING_SECONDS` et `LOG_LEVEL`. Le processus se reconnecte avec un délai progressif, journalise les événements et déduplique les ticks. Arrêt propre avec Ctrl+C.
+Variables facultatives : `DERIV_DB_PATH` (par défaut `data/deriv_ticks.sqlite3`), `DERIV_WS_URL`, `DERIV_APP_PING_SECONDS`, `DERIV_TICK_RETENTION_DAYS` (30 jours par défaut, minimum 7) et `LOG_LEVEL`. Le processus se reconnecte avec un délai progressif, journalise les événements, déduplique les ticks et purge périodiquement les ticks bruts anciens tout en conservant les bougies M1 agrégées. Arrêt propre avec Ctrl+C.
 
 Le service complet peut être lancé en conteneur avec `docker build -t deriv-intelligence-data .` puis `docker run --rm -p 8000:8000 -v deriv-data:/data deriv-intelligence-data`. Le volume conserve SQLite lors du remplacement du conteneur. Définir `ALLOWED_ORIGINS` pour autoriser les domaines front-end supplémentaires. Il s'agit d'un service prêt à être hébergé, mais il n'est pas encore déployé ni garanti disponible 24/7 : une plateforme gratuite peut suspendre les processus ou limiter le stockage persistant. Il ne crée aucun ordre. Les correspondances ambiguës du catalogue sont volontairement ignorées plutôt que devinées.
 
