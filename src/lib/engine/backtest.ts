@@ -35,6 +35,8 @@ export type BacktestMetrics = {
   ambiguous: number;
   open: number;
   winRatePercent: number | null;
+  winRateCi95Low: number | null;
+  winRateCi95High: number | null;
   profitFactor: number | null;
   expectancyR: number | null;
   grossNetR: number;
@@ -79,7 +81,7 @@ const ZERO_COSTS: BacktestCostsR = { spreadR: 0, slippageRPerSide: 0, commission
 function emptyMetrics(): BacktestMetrics {
   return {
     candidates: 0, decided: 0, wins: 0, losses: 0, tpHits: 0, slHits: 0, expired: 0, ambiguous: 0, open: 0,
-    winRatePercent: null, profitFactor: null, expectancyR: null,
+    winRatePercent: null, winRateCi95Low: null, winRateCi95High: null, profitFactor: null, expectancyR: null,
     grossNetR: 0, costsR: 0, netR: 0, maxDrawdownR: 0,
   };
 }
