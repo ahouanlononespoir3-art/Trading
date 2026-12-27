@@ -22,3 +22,34 @@
 
 .signalTopActions{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:11px 12px;margin:10px 0 14px;background:#0b141c;border:1px solid #2b3a46;border-radius:8px}.signalTopActions span{font-size:10px;color:#aab8c1;margin-right:auto}.signalTopActions span b{color:#e8f0f4}.signalTopActions button:not(.plain),.signalActions button{background:#173426;border:1px solid #47795d;color:#a8edc5;border-radius:6px;padding:8px 10px;font-size:9px;font-weight:700}.signalRow{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 0;border-top:1px solid #263540}.signalInfo{display:grid;gap:5px;min-width:0}.signalInfo>b{font-size:11px;color:#e4edf2}.signalInfo small{font-size:9px;line-height:1.55;color:#91a1ad}.signalInfo .signalLevels{color:#9ce9bd}.signalActions{display:grid;justify-items:end;gap:8px;flex-shrink:0}.signalActions>b{font-size:9px;white-space:nowrap}.signalOverlayToggle{display:flex;align-items:center;gap:6px;color:#aab8c1;font-size:9px;margin-right:10px}.signalOverlayToggle input{accent-color:#55d69a}.chartViewBar{row-gap:8px}
 @media(max-width:700px){.signalTopActions{align-items:stretch}.signalTopActions span{width:100%;margin:0}.signalTopActions button{flex:1}.signalRow{align-items:flex-start;gap:8px}.signalActions button{max-width:140px;white-space:normal}.signalOverlayToggle{width:100%;margin:0 0 4px}}
+
+
+.chartModeBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 12px;padding:9px 11px;background:#0b141c;border:1px solid var(--line);border-radius:8px}.chartModeBar span{font-size:8px;letter-spacing:1.1px;color:#8495a1;margin-right:auto}.chartModeBar button{background:#101923;border:1px solid #344451;color:#aebdc6;border-radius:6px;padding:8px 11px;font-size:10px}.chartModeBar button.modeActive{background:#173426;border-color:#4c956d;color:#9ce9bd}.tradingViewFrame{width:100%;height:680px;overflow:hidden;border:1px solid #303945;border-radius:9px;background:#171c25}.tradingViewFrame iframe{display:block;width:100%;height:100%;border:0;background:#171c25}
+@media(max-width:700px){.chartModeBar{gap:6px}.chartModeBar span{width:100%;margin:0}.chartModeBar button{flex:1;padding:8px 7px;font-size:9px}.tradingViewFrame{height:590px}}
+
+
+.indicatorSwitches{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px 12px;margin:10px 0;background:#0b141c;border:1px solid var(--line);border-radius:8px}.indicatorSwitches label{display:flex;align-items:center;gap:6px;color:#b9c6ce;font-size:10px}.indicatorSwitches input{accent-color:#78dfaa}.indicatorSwitches span{margin-left:auto;color:#82939e;font-size:9px}.indicatorPanel{padding:12px 14px;margin:9px 0;background:#101923;border:1px solid #253440;border-radius:9px}.indicatorPanel .between{margin-bottom:7px}.indicatorPanel .between b{font-size:10px;letter-spacing:.4px;color:#c9d5dc}.indicatorPanel .between strong{font-size:11px;color:#e9f0f4;font-variant-numeric:tabular-nums}.indicatorPanel svg{display:block;width:100%;height:112px;overflow:visible}.indicatorLegend{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;color:#91a1ad;font-size:9px}.indicatorLegend span{display:flex;align-items:center;gap:5px}.indicatorLegend i{width:8px;height:3px;border-radius:2px;display:inline-block}.macdBlue{background:#64b5f6}.macdGold{background:#e5bd55}.macdGreen{background:#55d69a}
+@media(max-width:700px){.indicatorSwitches{gap:9px}.indicatorSwitches span{width:100%;margin:0}.indicatorPanel{padding:10px}.indicatorPanel svg{height:100px}}
+
+.tradingViewAttribution{display:flex;align-items:center;justify-content:flex-end;gap:7px;padding:7px 10px;color:#82939e;font-size:9px}.tradingViewAttribution a{color:#9fc4e4;text-decoration:none}.tradingViewAttribution a:hover{text-decoration:underline}
+
+.sourceNotice{display:grid;gap:5px;padding:11px 13px;margin:9px 0 12px;border:1px solid var(--line);border-left:3px solid #64b5f6;border-radius:7px;background:#0b141c}.sourceNotice b{font-size:9px;letter-spacing:.8px;color:#c8d8e5}.sourceNotice span{font-size:10px;line-height:1.55;color:#9eafb9}.sourceNotice.derivSource{border-left-color:#78dfaa}.sourceNotice.derivSource b{color:#9ce9bd}.sourceNotice.tradingViewSource{border-left-color:#64b5f6}.sourceNotice.tradingViewSource b{color:#9fc4e4}
+
+.priceSource{display:block;margin-top:-7px;margin-bottom:10px;font-size:9px;line-height:1.5;letter-spacing:.45px;color:#91a4b2}.sourceNotice span{overflow-wrap:anywhere}
+
+/* Horizontal market switcher replacing the tall Deriv index list */
+.marketGrid{display:block}
+.marketSelectorBar{display:flex;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;padding:4px 2px 12px;margin:0 0 14px;scrollbar-width:thin;scroll-snap-type:x proximity}
+.marketChoice{flex:0 0 auto;min-width:142px;max-width:190px;display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:11px 13px;border:1px solid var(--line,#293543);border-radius:12px;background:var(--panel,#171f29);color:inherit;text-align:left;cursor:pointer;scroll-snap-align:start;transition:border-color .15s,background .15s}
+.marketChoice:hover{border-color:#6f879b}
+.marketChoice.selected{border-color:#78dfaa;background:rgba(120,223,170,.10);box-shadow:inset 0 0 0 1px rgba(120,223,170,.18)}
+.marketChoiceName{font-size:12px;font-weight:700;white-space:nowrap}
+.marketChoice strong{font-size:14px;font-variant-numeric:tabular-nums}
+.marketChoice small{font-size:9px;letter-spacing:.06em;color:#91a1ad}
+.marketChoice .marketLive{color:#78dfaa}
+.marketChoice .marketMissing{color:#e5bd55}
+@media(max-width:700px){.marketSelectorBar{gap:7px;margin-bottom:10px}.marketChoice{min-width:128px;padding:10px}.marketGrid{display:block}.marketGrid>.panel{min-width:0}}
+
+.marketChoice:focus-visible{outline:2px solid #9ce9bd;outline-offset:3px;position:relative;z-index:1}
+.marketSelectorBar:focus{outline:none}
+@media(prefers-reduced-motion:reduce){.marketSelectorBar{scroll-behavior:auto}.marketChoice{transition:none}}
