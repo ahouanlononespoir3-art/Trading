@@ -185,8 +185,8 @@ export function runWalkForwardBacktest(input: {
   const blockedUntil: Partial<Record<StrategyId, number>> = {};
   const totalRoundTripCostR = costs.spreadR + 2 * costs.slippageRPerSide + 2 * costs.commissionRPerSide;
 
-  for (let foldStart = warmupEndIndex, foldIndex = 0; foldStart < candles.length - 1; foldStart += foldSize, foldIndex++) {
-    const foldEnd = Math.min(candles.length - 1, foldStart + foldSize);
+  for (let foldStart = warmupEndIndex, foldIndex = 0; foldStart < candles.length; foldStart += foldSize, foldIndex++) {
+    const foldEnd = Math.min(candles.length, foldStart + foldSize);
     const foldTrades: BacktestTrade[] = [];
     for (let i = foldStart; i < foldEnd; i++) {
       const candle = candles[i];
