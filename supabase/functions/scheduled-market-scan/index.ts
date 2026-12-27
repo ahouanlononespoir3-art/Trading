@@ -23,7 +23,7 @@ Deno.serve(async (req: Request) => {
   const cat=await ask({active_symbols:"brief"}),list=Array.isArray(cat.active_symbols)?cat.active_symbols:[];
   const resolved=markets.map(m=>{const a=list.filter((s:any)=>m.aliases.some(x=>norm(x)===norm(String(s.underlying_symbol_name||s.display_name||"")))).map((s:any)=>String(s.underlying_symbol||s.symbol||"")).filter(Boolean);const u=[...new Set(a)];return u.length===1?{name:m.name,symbol:u[0]}:null;}).filter(Boolean) as any[];
   const ticks=new Map<string,any>();let tickOk=0,tickBad=0;const tickMissing=new Set<string>();
-  const candles:any[]=[],signals:any[]=[];let good=0,bad=0;const historyFailed=new Set<string>(),historyShort=new Set<string>(),historyInvalid=new Set<string>(),tickStaleFrames=new Set<string>();const histories=new Map<string,any[]>();
+  const candles:any[]=[],signals:any[]=[];let good=0,bad=0;const historyFailed=new Set<string>(),historyShort=new Set<string>(),historyInvalid=new Set<string>(),historyBoundaryRows=new Set<string>(),tickStaleFrames=new Set<string>();const histories=new Map<string,any[]>();
   const ema=(v:number[],p:number)=>{const o=Array(v.length).fill(NaN);if(v.length<p)return o;let x=v.slice(0,p).reduce((a,b)=>a+b,0)/p;o[p-1]=x;for(let i=p;i<v.length;i++)x=o[i]=v[i]*2/(p+1)+x*(1-2/(p+1));return o;};
   const rsi=(v:number[])=>{const o=Array(v.length).fill(NaN);if(v.length<15)return o;let g=0,l=0;for(let i=1;i<=14;i++){const d=v[i]-v[i-1];g+=Math.max(0,d);l+=Math.max(0,-d);}let ag=g/14,al=l/14;o[14]=al===0?(ag===0?50:100):100-100/(1+ag/al);for(let i=15;i<v.length;i++){const d=v[i]-v[i-1];ag=(ag*13+Math.max(0,d))/14;al=(al*13+Math.max(0,-d))/14;o[i]=al===0?(ag===0?50:100):100-100/(1+ag/al);}return o;};
   const atr=(c:any[])=>{const tr=c.map((x:any,i:number)=>i?Math.max(x.high-x.low,Math.abs(x.high-c[i-1].close),Math.abs(x.low-c[i-1].close)):x.high-x.low);const o=Array(c.length).fill(NaN);if(c.length<14)return o;let a=tr.slice(0,14).reduce((x:number,y:number)=>x+y,0)/14;o[13]=a;for(let i=14;i<c.length;i++)o[i]=a=(a*13+tr[i])/14;return o;};
@@ -37,9 +37,17 @@ Deno.serve(async (req: Request) => {
      const mapped=raw.map((x:any)=>({epoch:Number(x.epoch),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close)}));
      // Validate only fully closed candles: a still-forming candle is intentionally excluded from analysis.
      const closedRows=mapped.filter((x:any)=>Number.isFinite(x.epoch)&&x.epoch+seconds<=receivedAt+1);
-     const malformed=closedRows.some((x:any)=>!Number.isSafeInteger(x.epoch)||x.epoch<=0||x.epoch%seconds!==0||![x.open,x.high,x.low,x.close].every(Number.isFinite)||x.open<=0||x.close<=0||x.low<=0||x.high<Math.max(x.open,x.close,x.low)||x.low>Math.min(x.open,x.close,x.high));
-     const c=closedRows.filter((x:any)=>Number.isSafeInteger(x.epoch)&&x.epoch>0&&x.epoch%seconds===0&&[x.open,x.high,x.low,x.close].every(Number.isFinite)&&x.open>0&&x.close>0&&x.low>0&&x.high>=Math.max(x.open,x.close,x.low)&&x.low<=Math.min(x.open,x.close,x.high));
-     let seriesValid=c.length>=100&&!malformed;
+     const isValidCandle=(x:any)=>Number.isSafeInteger(x.epoch)&&x.epoch>0&&x.epoch%seconds===0&&[x.open,x.high,x.low,x.close].every(Number.isFinite)&&x.open>0&&x.close>0&&x.low>0&&x.high>=Math.max(x.open,x.close,x.low)&&x.low<=Math.min(x.open,x.close,x.high);
+     const invalidClosedRows=closedRows.filter((x:any)=>!isValidCandle(x));
+     const c=closedRows.filter(isValidCandle);
+     let seriesValid=c.length>=100;
+     if(c.length>0){
+      const firstValidEpoch=c[0].epoch,lastValidEpoch=c[c.length-1].epoch;
+      const invalidInsideSeries=invalidClosedRows.some((x:any)=>!Number.isSafeInteger(x.epoch)||(x.epoch>=firstValidEpoch&&x.epoch<=lastValidEpoch));
+      if(invalidInsideSeries)seriesValid=false;
+      else if(invalidClosedRows.length)historyBoundaryRows.add(m.symbol+":"+tf);
+      if(receivedAt-(lastValidEpoch+seconds)>seconds*2)seriesValid=false;
+     }
      for(let i=1;i<c.length;i++){
       if(c[i].epoch<=c[i-1].epoch||c[i].epoch-c[i-1].epoch!==seconds){seriesValid=false;break;}
      }
@@ -100,7 +108,7 @@ Deno.serve(async (req: Request) => {
   const tickUnusable=new Set(resolved.filter(m=>tickMissing.has(m.symbol)||!ticks.get(m.symbol)).map(m=>m.symbol));
   const tasksTotal=resolved.length*25,tasksFailed=resolved.reduce((total,m)=>total+frames.filter(([tf])=>tickUnusable.has(m.symbol)||tickStaleFrames.has(m.symbol+":"+tf)||historyFailed.has(m.symbol+":"+tf)||historyShort.has(m.symbol+":"+tf)||historyInvalid.has(m.symbol+":"+tf)).length*5,0);
   const status=resolved.length===0||tasksFailed>=tasksTotal?"failed":tasksFailed?"partial":"completed";
-  await rest("deriv_scan_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status,completed_at:new Date().toISOString(),markets_scanned:resolved.length,tasks_total:tasksTotal,tasks_failed:tasksFailed,candidates_saved:signals.length,metadata:{markets_resolved:resolved.length,markets_skipped:markets.length-resolved.length,history_requests_ok:good,history_requests_failed:bad,tick_requests_ok:tickOk,tick_requests_failed:tickBad,tick_unusable:tickUnusable.size,tick_stale_timeframes:tickStaleFrames.size,history_series_insufficient:historyShort.size,history_series_invalid:historyInvalid.size,history_series_insufficient_by_timeframe:Object.fromEntries(frames.map(([tf])=>[tf,resolved.filter(m=>historyShort.has(m.symbol+":"+tf)).length])),history_series_invalid_by_timeframe:Object.fromEntries(frames.map(([tf])=>[tf,resolved.filter(m=>historyInvalid.has(m.symbol+":"+tf)).length])),tick_stale_by_timeframe:Object.fromEntries(frames.map(([tf])=>[tf,resolved.filter(m=>tickStaleFrames.has(m.symbol+":"+tf)).length])),history_candles_requested:{M1:5000,M15:3000,H1:1000,H4:300,D1:1000},history_retention_days:365,timeframes:frames.map(x=>x[0]),strategies:5,candidate_only:true}})});
+  await rest("deriv_scan_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status,completed_at:new Date().toISOString(),markets_scanned:resolved.length,tasks_total:tasksTotal,tasks_failed:tasksFailed,candidates_saved:signals.length,metadata:{markets_resolved:resolved.length,markets_skipped:markets.length-resolved.length,history_requests_ok:good,history_requests_failed:bad,tick_requests_ok:tickOk,tick_requests_failed:tickBad,tick_unusable:tickUnusable.size,tick_stale_timeframes:tickStaleFrames.size,history_series_insufficient:historyShort.size,history_series_invalid:historyInvalid.size,history_series_boundary_rows_ignored:historyBoundaryRows.size,history_series_boundary_rows_ignored_by_timeframe:Object.fromEntries(frames.map(([tf])=>[tf,resolved.filter(m=>historyBoundaryRows.has(m.symbol+":"+tf)).length])),history_series_insufficient_by_timeframe:Object.fromEntries(frames.map(([tf])=>[tf,resolved.filter(m=>historyShort.has(m.symbol+":"+tf)).length])),history_series_invalid_by_timeframe:Object.fromEntries(frames.map(([tf])=>[tf,resolved.filter(m=>historyInvalid.has(m.symbol+":"+tf)).length])),tick_stale_by_timeframe:Object.fromEntries(frames.map(([tf])=>[tf,resolved.filter(m=>tickStaleFrames.has(m.symbol+":"+tf)).length])),history_candles_requested:{M1:5000,M15:3000,H1:1000,H4:300,D1:1000},history_retention_days:365,timeframes:frames.map(x=>x[0]),strategies:5,candidate_only:true}})});
   await rest("deriv_market_candles?candle_at=lt."+encodeURIComponent(new Date(Date.now()-365*86400000).toISOString()),{method:"DELETE"});
   await rest("deriv_scan_runs?started_at=lt."+encodeURIComponent(new Date(Date.now()-30*86400000).toISOString()),{method:"DELETE"});
   return Response.json({status,scan_id:run.id,markets_resolved:resolved.length,markets_skipped:markets.length-resolved.length,history_requests_ok:good,history_requests_failed:bad,evaluations:resolved.length*25,candidates:signals.length});
