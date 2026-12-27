@@ -87,6 +87,6 @@ for (const outcome of ["TP_HIT", "SL_HIT", "AMBIGUOUS", "EXPIRED"] as const) {
     });
     assert.equal(result.status, "COMPLETED");
     assert.ok(result.metrics.candidates > 0);
-    assert.ok(result.trades.some(trade => trade.status === outcome));
+    assert.ok(result.trades.some(trade => trade.outcome === outcome));
   });
 }
