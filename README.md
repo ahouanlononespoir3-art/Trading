@@ -61,7 +61,6 @@ Avant toute activation de vrais signaux, il reste à construire et valider :
 
 Le noyau d'analyse et ses garde-fous sont décrits dans [src/lib/engine/README.md](src/lib/engine/README.md).
 
-
 ## Analyse multi-marchés et stratégies
 
 L'interface permet désormais :
@@ -72,7 +71,7 @@ L'interface permet désormais :
 
 Le scan complet utilise les cinq stratégies présentes dans le moteur. Il ne fabrique pas de symbole : seuls les codes reçus du catalogue Deriv sont utilisés. Les marchés sans cours récent sont ignorés et comptabilisés. Le scan est exécuté en file séquentielle (une demande d'historique à la fois) pour limiter les rafales d'appels.
 
-L'automatisation est locale au navigateur : elle s'arrête lorsque la page est fermée, que le navigateur suspend l'onglet ou que le flux est déconnecté. Ce n'est pas un service cloud permanent.
+L'automatisation de cinq minutes décrite ci-dessus est locale au navigateur : elle s'arrête lorsque la page est fermée, que le navigateur suspend l'onglet ou que le flux est déconnecté. **Un worker cloud distinct est également déployé sur Supabase** : le cron `deriv-intelligence-automatic-scan` déclenche `scheduled-market-scan` toutes les dix minutes. Il analyse les marchés résolus sur cinq unités de temps avec les cinq stratégies, enregistre des candidats `CANDIDATE_ONLY` et n'envoie aucun ordre. Les deux mécanismes sont indépendants ; le scan local ne remplace pas le worker cloud, et inversement.
 
 ## Historique multi-unités de temps du collecteur
 
@@ -85,3 +84,7 @@ Le collecteur doit être hébergé sur un service persistant pour conserver l'hi
 ## Laboratoire de backtest
 
 Le Laboratoire expose un test chronologique exploratoire avec séparation 70/30 sur les bougies complètes chargées dans le graphique. Les résultats sont détaillés par stratégie. Cette première simulation n'est pas un walk-forward répété et ne modélise pas les frais, spreads, glissements, latence ou rejets. Elle ne valide aucune rentabilité.
+
+## Exploitation en production
+
+Le runbook de production, les contrôles de sécurité, les résultats de surveillance et les limites connues sont regroupés dans [docs/production-operations.md](docs/production-operations.md). Le projet Supabase contient encore une partie de son historique de migrations non versionnée dans Git : ne pas reconstruire ou réinitialiser sa base à partir du dépôt avant d'avoir reconstitué et vérifié toutes les migrations.
