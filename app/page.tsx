@@ -99,6 +99,7 @@ export default function Home(){
  const runSelectedBacktest=async()=>{
   const market=data.find(m=>m.name===selected),tf=timeframes.find(item=>item.label===timeframe);
   if(!market?.symbol||!tf){setMessage("Sélectionne un marché Deriv reconnu et une unité de temps.");return}
+  const costInputs=[spreadCostR,slippageCostR,commissionCostR].map(Number);if(costInputs.some(value=>!Number.isFinite(value)||value<0)){setMessage("Les coûts doivent être des nombres positifs ou nuls, exprimés en R.");return}
   setBacktestBusy(true);setBacktestResult(null);setBacktestSource("");setBacktestCandleCount(0);
   let history:Candle[]=[],source="",remoteFailure="";
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -122,7 +123,7 @@ export default function Home(){
    setBacktestBusy(false);return;
   }
   try{
-   const costInputs=[spreadCostR,slippageCostR,commissionCostR].map(Number);if(costInputs.some(value=>!Number.isFinite(value)||value<0)){setMessage("Les coûts doivent être des nombres positifs ou nuls, exprimés en R.");setBacktestBusy(false);return}const result=runWalkForwardBacktest({symbol:market.symbol,displayName:market.name,timeframeSeconds:tf.seconds,candles:closed,warmupFraction:.5,foldCount:5,minimumCandles:150,costs:{spreadR:costInputs[0],slippageRPerSide:costInputs[1],commissionRPerSide:costInputs[2]}});
+   const result=runWalkForwardBacktest({symbol:market.symbol,displayName:market.name,timeframeSeconds:tf.seconds,candles:closed,warmupFraction:.5,foldCount:5,minimumCandles:150,costs:{spreadR:costInputs[0],slippageRPerSide:costInputs[1],commissionRPerSide:costInputs[2]}});
    setBacktestResult(result);
    setMessage(result.status==="COMPLETED"?(remoteFailure?"Historique serveur indisponible : test de secours sur le graphique local. ":"")+"Validation walk-forward exploratoire terminée sur plusieurs fenêtres. Vérifie les coûts, les échantillons et les limites avant toute interprétation.":"Historique insuffisant ou invalide : aucune performance n’a été calculée.");
   }catch(error){setBacktestResult(null);setMessage(error instanceof Error?"Backtest impossible : "+error.message:"Backtest impossible avec cet historique.")}
