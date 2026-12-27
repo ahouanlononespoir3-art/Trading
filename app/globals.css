@@ -55,3 +55,11 @@
 @media(prefers-reduced-motion:reduce){.marketSelectorBar{scroll-behavior:auto}.marketChoice{transition:none}}
 
 .autoScanToggle{display:flex;align-items:center;gap:8px;color:#aebdc6;font-size:10px;line-height:1.5}.autoScanToggle input{accent-color:#78dfaa;width:15px;height:15px}.signalTopActions{flex-wrap:wrap}.signalTopActions button{white-space:normal}@media(max-width:700px){.autoScanToggle{width:100%}.signalTopActions button{flex:1;min-width:145px}.line:has(.autoScanToggle){align-items:flex-start;flex-direction:column;gap:7px}}
+
+
+/* TradingView: espace de respiration et outils avancés */
+.tradingViewFrame.advancedTradingViewFrame{height:760px;margin:18px 0 22px;padding:10px;border:1px solid #3a4a58;border-radius:14px;background:#0b121a;box-shadow:0 12px 34px rgba(0,0,0,.22);overflow:hidden}
+.tradingViewFrame.advancedTradingViewFrame iframe{width:100%;height:100%;border:0;border-radius:8px;background:#171c25}
+.tradingViewFrame.advancedTradingViewFrame .tradingViewAttribution{padding:9px 12px}
+@media(max-width:900px){.tradingViewFrame.advancedTradingViewFrame{height:700px;padding:8px;margin:14px 0 18px}}
+@media(max-width:700px){.tradingViewFrame.advancedTradingViewFrame{height:650px;padding:5px;margin:12px 0 16px;border-radius:10px}.tradingViewFrame.advancedTradingViewFrame iframe{border-radius:6px}}
