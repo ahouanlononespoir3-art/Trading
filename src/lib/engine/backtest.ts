@@ -102,10 +102,18 @@ function metricsFor(trades: BacktestTrade[]): BacktestMetrics {
   result.open = trades.filter(t => t.outcome === "OPEN").length;
   result.decided = decided.length;
   result.winRatePercent = result.decided ? result.wins / result.decided * 100 : null;
+  if (result.decided) {
+    const n = result.decided, p = result.wins / n, z = 1.96, z2 = z * z;
+    const denominator = 1 + z2 / n;
+    const center = (p + z2 / (2 * n)) / denominator;
+    const margin = z * Math.sqrt((p * (1 - p) / n) + (z2 / (4 * n * n))) / denominator;
+    result.winRateCi95Low = Math.max(0, center - margin) * 100;
+    result.winRateCi95High = Math.min(1, center + margin) * 100;
+  }
   const grossReturns = decided.map(t => t.grossResultR ?? 0);
-  const grossProfit = returns.filter(r => r > 0).reduce((a, b) => a + b, 0);
-  const grossLoss = Math.abs(returns.filter(r => r < 0).reduce((a, b) => a + b, 0));
-  result.profitFactor = result.decided && grossLoss > 0 ? grossProfit / grossLoss : null;
+  const netProfit = returns.filter(r => r > 0).reduce((a, b) => a + b, 0);
+  const netLoss = Math.abs(returns.filter(r => r < 0).reduce((a, b) => a + b, 0));
+  result.profitFactor = result.decided && netLoss > 0 ? netProfit / netLoss : null;
   result.grossNetR = grossReturns.reduce((a, b) => a + b, 0);
   result.costsR = decided.reduce((sum, trade) => sum + trade.costR, 0);
   result.netR = returns.reduce((a, b) => a + b, 0);
