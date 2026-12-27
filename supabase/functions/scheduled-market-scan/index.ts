@@ -36,7 +36,7 @@ Deno.serve(async (req: Request) => {
      const raw=Array.isArray(d.candles)?d.candles:[];
      const mapped=raw.map((x:any)=>({epoch:Number(x.epoch),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close)}));
      const malformed=mapped.some((x:any)=>!Number.isSafeInteger(x.epoch)||x.epoch<=0||x.epoch%seconds!==0||![x.open,x.high,x.low,x.close].every(Number.isFinite)||x.open<=0||x.close<=0||x.low<=0||x.high<Math.max(x.open,x.close,x.low)||x.low>Math.min(x.open,x.close,x.high));
-     const c=mapped.filter((x:any)=>Number.isSafeInteger(x.epoch)&&x.epoch+seconds<=receivedAt+1);
+     const c=mapped.filter((x:any)=>Number.isSafeInteger(x.epoch)&&x.epoch>0&&x.epoch%seconds===0&&[x.open,x.high,x.low,x.close].every(Number.isFinite)&&x.open>0&&x.close>0&&x.low>0&&x.high>=Math.max(x.open,x.close,x.low)&&x.low<=Math.min(x.open,x.close,x.high)&&x.epoch+seconds<=receivedAt+1);
      let seriesValid=c.length>=100&&!malformed;
      for(let i=1;i<c.length;i++){
       if(c[i].epoch<=c[i-1].epoch||c[i].epoch-c[i-1].epoch!==seconds){seriesValid=false;break;}
