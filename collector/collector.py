@@ -307,7 +307,7 @@ async def run_collector(stop: asyncio.Event) -> None:
                             continue
                         if message.get("error"):
                             error = message["error"]
-                            req_id = message.get("req_id") or message.get("echo_req", {}).get("req_id")
+                            req_id = message.get("req_id") or (message.get("echo_req") or {}).get("req_id")
                             if isinstance(req_id, int) and req_id in backfill_pending:
                                 symbol = backfill_pending.pop(req_id)
                                 store.event("WARNING", f"Historical backfill failed for {symbol}: {error.get('message', 'unknown error')}")
