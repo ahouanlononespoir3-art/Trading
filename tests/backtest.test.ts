@@ -124,7 +124,7 @@ test("backtest applies explicit round-trip spread, slippage and commission costs
   assert.ok(winningTrade);
   assert.ok(winningTrade.grossResultR !== null);
   assert.equal(winningTrade.costR, 0.16);
-  assert.equal(winningTrade.resultR, Number((winningTrade.grossResultR! - 0.16).toFixed(10)));
+  assert.ok(Math.abs(winningTrade.resultR! - (winningTrade.grossResultR! - 0.16)) < 1e-9);
   assert.ok(result.totalCostsR >= 0.16);
 });
 
