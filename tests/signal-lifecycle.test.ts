@@ -12,8 +12,7 @@ function record() {
     source: "LIVE_ANALYSIS",
     createdAtEpoch: 1_000_000_800,
   });
-  assert.equal(result.ok, true);
-  if (!result.ok) throw new Error(result.error);
+  if (result.ok === false) throw new Error(result.error);
   return result.value;
 }
 
