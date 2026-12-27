@@ -9,6 +9,7 @@ on:
       - "fix/**"
       - "feature/**"
       - "feat/**"
+      - "improve/**"
 
 permissions:
   contents: read
