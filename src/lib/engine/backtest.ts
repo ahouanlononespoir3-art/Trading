@@ -29,6 +29,8 @@ export type BacktestMetrics = {
   decided: number;
   wins: number;
   losses: number;
+  tpHits: number;
+  slHits: number;
   expired: number;
   ambiguous: number;
   open: number;
@@ -76,7 +78,7 @@ const ZERO_COSTS: BacktestCostsR = { spreadR: 0, slippageRPerSide: 0, commission
 
 function emptyMetrics(): BacktestMetrics {
   return {
-    candidates: 0, decided: 0, wins: 0, losses: 0, expired: 0, ambiguous: 0, open: 0,
+    candidates: 0, decided: 0, wins: 0, losses: 0, tpHits: 0, slHits: 0, expired: 0, ambiguous: 0, open: 0,
     winRatePercent: null, profitFactor: null, expectancyR: null,
     grossNetR: 0, costsR: 0, netR: 0, maxDrawdownR: 0,
   };
@@ -89,8 +91,10 @@ function metricsFor(trades: BacktestTrade[]): BacktestMetrics {
     .filter(t => (t.outcome === "TP_HIT" || t.outcome === "SL_HIT") && t.resultR !== null)
     .sort((a, b) => (a.exitEpoch ?? a.entryEpoch) - (b.exitEpoch ?? b.entryEpoch) || a.entryEpoch - b.entryEpoch);
   const returns = decided.map(t => t.resultR!);
-  result.wins = trades.filter(t => t.outcome === "TP_HIT").length;
-  result.losses = trades.filter(t => t.outcome === "SL_HIT").length;
+  result.wins = returns.filter(r => r > 0).length;
+  result.losses = returns.filter(r => r <= 0).length;
+  result.tpHits = trades.filter(t => t.outcome === "TP_HIT").length;
+  result.slHits = trades.filter(t => t.outcome === "SL_HIT").length;
   result.expired = trades.filter(t => t.outcome === "EXPIRED").length;
   result.ambiguous = trades.filter(t => t.outcome === "AMBIGUOUS").length;
   result.open = trades.filter(t => t.outcome === "OPEN").length;
