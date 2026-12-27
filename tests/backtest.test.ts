@@ -4,7 +4,7 @@ import { runWalkForwardBacktest } from "../src/lib/engine/backtest";
 
 function flatHistory(count = 220, timeframeSeconds = 60) {
   return Array.from({ length: count }, (_, i) => ({
-    epoch: 1_700_000_000 + i * timeframeSeconds,
+    epoch: 1_700_000_040 + i * timeframeSeconds,
     open: 100, high: 101, low: 99, close: 100,
   }));
 }
