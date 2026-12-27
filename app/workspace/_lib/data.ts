@@ -65,9 +65,10 @@ export async function loadWorkspaceSnapshot(): Promise<WorkspaceSnapshot> {
     const scan = isRecord(scanPayload) ? scanPayload as WorkspaceScan : null;
     const candidates = Array.isArray(candidatesPayload)
       ? candidatesPayload.filter((item): item is WorkspaceCandidate =>
-          isRecord(item) && Number.isSafeInteger(item.id) && typeof item.symbol === "string" &&
+          isRecord(item) && typeof item.id === "number" && Number.isSafeInteger(item.id) && typeof item.symbol === "string" &&
           typeof item.market_name === "string" && typeof item.timeframe === "string" &&
-          typeof item.strategy === "string" && (item.direction === "long" || item.direction === "short") &&
+          typeof item.strategy === "string" && typeof item.created_at === "string" && typeof item.candle_at === "string" &&
+          typeof item.status === "string" && (item.direction === "long" || item.direction === "short") &&
           [item.entry, item.stop_loss, item.take_profit].every(value => typeof value === "number" && Number.isFinite(value)))
       : [];
     return { connection: "CONNECTED", scan, candidates, error: null };
