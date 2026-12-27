@@ -170,6 +170,7 @@ export function runWalkForwardBacktest(input: {
       "Validation walk-forward répétée avec fenêtres de test chronologiques disjointes et historique croissant ; les règles sont fixes, aucun paramètre n'est entraîné ou optimisé.",
       "Les coûts sont exprimés en équivalent R : spread aller-retour, glissement par côté et commission par côté. Les valeurs doivent être renseignées à partir des conditions réelles ; zéro signifie coût non simulé.",
       "Les signaux simultanés ou chevauchants de plusieurs stratégies sont comptés séparément ; ce n'est pas un portefeuille à exposition unique.",
+      "L’intervalle de Wilson à 95 % est descriptif et suppose des observations indépendantes ; les signaux corrélés ou chevauchants peuvent rendre cet intervalle trop optimiste.",
       "Le résultat reste fondé sur OHLC et ne simule pas la latence, les rejets, les interruptions de flux ni la qualité réelle des exécutions Deriv.",
       "Les bougies OHLC ne révèlent pas l'ordre intrabougie lorsque SL et TP sont touchés ensemble ; ces cas sont classés ambigus.",
       "Les expirations, résultats ambigus et positions encore ouvertes sont exclus des métriques TP/SL décidées.",
