@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ema, rsi } from "../src/lib/engine/indicators";
-import { evaluateStrategies } from "../src/lib/engine/strategies";
+import { calculateRiskLevels, evaluateStrategies } from "../src/lib/engine/strategies";
 import { buildCollectiveCandidate } from "../src/lib/engine/collective";
 import type { AgentValidation, CandidateSignal, StrategyEvaluation, StrategyId } from "../src/lib/engine/types";
 
@@ -339,4 +339,48 @@ test("trade resolver refuses candle timestamps outside the timeframe grid", () =
   ], 1100);
   assert.equal(result.status, "OPEN");
   if (result.status === "OPEN") assert.ok(result.note?.includes("non aligné"));
+});
+
+
+test("risk levels use recent swing structure and a reward-to-risk floor for BUY", () => {
+  const candles = Array.from({ length: 25 }, (_, i) => ({
+    epoch: 1_000 + i * 60,
+    open: 100,
+    high: i === 20 ? 104 : 102,
+    low: i === 18 ? 97 : 99,
+    close: 100,
+  }));
+  const levels = calculateRiskLevels(candles, 100, "BUY", 1);
+  assert.ok(levels);
+  assert.ok(levels.stopLoss < 97);
+  assert.ok(levels.takeProfit > 100);
+  assert.ok((levels.takeProfit - 100) / levels.riskDistance >= 1.8 - 1e-9);
+  assert.ok((levels.takeProfit - 100) / levels.riskDistance <= 3 + 1e-9);
+});
+
+test("risk levels mirror structure for SELL", () => {
+  const candles = Array.from({ length: 25 }, (_, i) => ({
+    epoch: 1_000 + i * 60,
+    open: 100,
+    high: i === 18 ? 103 : 101,
+    low: i === 20 ? 96 : 98,
+    close: 100,
+  }));
+  const levels = calculateRiskLevels(candles, 100, "SELL", 1);
+  assert.ok(levels);
+  assert.ok(levels.stopLoss > 103);
+  assert.ok(levels.takeProfit < 100);
+  assert.ok((100 - levels.takeProfit) / levels.riskDistance >= 1.8 - 1e-9);
+  assert.ok((100 - levels.takeProfit) / levels.riskDistance <= 3 + 1e-9);
+});
+
+test("risk model rejects a structural stop wider than three ATR", () => {
+  const candles = Array.from({ length: 25 }, (_, i) => ({
+    epoch: 1_000 + i * 60,
+    open: 100,
+    high: 101,
+    low: i === 20 ? 90 : 99,
+    close: 100,
+  }));
+  assert.equal(calculateRiskLevels(candles, 100, "BUY", 1), null);
 });
