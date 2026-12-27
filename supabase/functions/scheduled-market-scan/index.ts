@@ -1,0 +1,53 @@
+Deno.serve(async (req: Request) => {
+ if (req.method !== "POST") return Response.json({error:"POST requis"},{status:405});
+ const supplied=req.headers.get("x-worker-secret")||"";
+ const authBase=Deno.env.get("SUPABASE_URL")||"", authKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
+ const auth=await fetch(authBase+"/rest/v1/rpc/verify_deriv_worker_secret",{method:"POST",headers:{apikey:authKey,Authorization:"Bearer "+authKey,"Content-Type":"application/json"},body:JSON.stringify({candidate:supplied})});
+ if(!auth.ok || await auth.json()!==true) return Response.json({error:"Non autorise"},{status:401});
+ const base=Deno.env.get("SUPABASE_URL")||"", key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
+ if(!base||!key)return Response.json({error:"Configuration absente"},{status:500});
+ const headers={apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"};
+ const rest=async(path:string,init:RequestInit={})=>{const r=await fetch(base+"/rest/v1/"+path,{...init,headers:{...headers,...(init.headers||{})}});const t=await r.text();if(!r.ok)throw new Error("DB "+r.status+" "+t.slice(0,250));return t?JSON.parse(t):null;};
+ const lock=await rest("rpc/claim_deriv_scan",{method:"POST",body:"{}"});
+ if(lock!==true)return Response.json({status:"skipped"},{status:202});
+ const run=(await rest("deriv_scan_runs",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify([{status:"running",markets_total:20}])}))[0];
+ const markets=[...[10,25,50,75,100].map(n=>({name:"Volatility "+n+" Index",aliases:["Volatility "+n+" Index"]})),...[10,25,50,75,100].map(n=>({name:"Volatility "+n+" (1s)",aliases:["Volatility "+n+" (1s) Index","Volatility "+n+" (1s)"]})),...[300,500,600,900].map(n=>({name:"Boom "+n,aliases:["Boom "+n+" Index"]})),...[300,500,600,900].map(n=>({name:"Crash "+n,aliases:["Crash "+n+" Index"]})),{name:"Step Index 100",aliases:["Step Index 100","Step Index 100 Index"]},{name:"Range Break 100",aliases:["Range Break 100","Range Break 100 Index"]}];
+ const frames=[["M1",60],["M15",900],["H1",3600],["H4",14400],["D1",86400]] as const;
+ const norm=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]/g,"").replace(/index$/,"");
+ const ws=new WebSocket("wss://api.derivws.com/trading/v1/options/ws/public");
+ const pending=new Map<number,any>();let rid=0;
+ const ask=(payload:any)=>new Promise<any>((resolve,reject)=>{const id=++rid;const timer=setTimeout(()=>{pending.delete(id);reject(new Error("Deriv timeout"));},16000);pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({...payload,req_id:id}));});
+ try {
+  await new Promise<void>((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error("Deriv connexion timeout")),12000);ws.onopen=()=>{clearTimeout(timer);resolve();};ws.onerror=()=>{clearTimeout(timer);reject(new Error("Deriv WebSocket error"));};ws.onmessage=e=>{let d:any;try{d=JSON.parse(String(e.data));}catch{return;}const id=Number(d.req_id||d.echo_req?.req_id||0),p=pending.get(id);if(p){pending.delete(id);clearTimeout(p.timer);d.error?p.reject(new Error(d.error.message||"Deriv error")):p.resolve(d);}};ws.onclose=()=>{for(const p of pending.values()){clearTimeout(p.timer);p.reject(new Error("Socket ferme"));}pending.clear();};});
+  const cat=await ask({active_symbols:"brief"}),list=Array.isArray(cat.active_symbols)?cat.active_symbols:[];
+  const resolved=markets.map(m=>{const a=list.filter((s:any)=>m.aliases.some(x=>norm(x)===norm(String(s.underlying_symbol_name||s.display_name||"")))).map((s:any)=>String(s.underlying_symbol||s.symbol||"")).filter(Boolean);const u=[...new Set(a)];return u.length===1?{name:m.name,symbol:u[0]}:null;}).filter(Boolean) as any[];
+  const ticks=new Map<string,any>();for(const m of resolved){try{const d=await ask({ticks:m.symbol});if(d.tick)ticks.set(m.symbol,{quote:Number(d.tick.quote),epoch:Number(d.tick.epoch)});}catch{}}
+  const candles:any[]=[],signals:any[]=[];let good=0,bad=0;const now=Math.floor(Date.now()/1000);
+  const ema=(v:number[],p:number)=>{const o=Array(v.length).fill(NaN);if(v.length<p)return o;let x=v.slice(0,p).reduce((a,b)=>a+b,0)/p;o[p-1]=x;for(let i=p;i<v.length;i++)x=o[i]=v[i]*2/(p+1)+x*(1-2/(p+1));return o;};
+  const rsi=(v:number[])=>{const o=Array(v.length).fill(NaN);if(v.length<15)return o;let g=0,l=0;for(let i=1;i<=14;i++){const d=v[i]-v[i-1];g+=Math.max(0,d);l+=Math.max(0,-d);}let ag=g/14,al=l/14;o[14]=al?100-100/(1+ag/al):100;for(let i=15;i<v.length;i++){const d=v[i]-v[i-1];ag=(ag*13+Math.max(0,d))/14;al=(al*13+Math.max(0,-d))/14;o[i]=al?100-100/(1+ag/al):100;}return o;};
+  const atr=(c:any[])=>{const tr=c.map((x:any,i:number)=>i?Math.max(x.high-x.low,Math.abs(x.high-c[i-1].close),Math.abs(x.low-c[i-1].close)):x.high-x.low);const o=Array(c.length).fill(NaN);if(c.length<14)return o;let a=tr.slice(0,14).reduce((x:number,y:number)=>x+y,0)/14;o[13]=a;for(let i=14;i<c.length;i++)o[i]=a=(a*13+tr[i])/14;return o;};
+  for(const m of resolved)for(const [tf,seconds] of frames){try{
+   const d=await ask({ticks_history:m.symbol,end:"latest",count:300,style:"candles",granularity:seconds});
+   const raw=Array.isArray(d.candles)?d.candles:[],c=raw.map((x:any)=>({epoch:Number(x.epoch),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close)})).filter((x:any)=>Number.isFinite(x.epoch)&&[x.open,x.high,x.low,x.close].every(Number.isFinite)&&x.close>0&&x.low>0&&x.high>=Math.max(x.open,x.close)&&x.low<=Math.min(x.open,x.close)&&x.epoch+seconds<=now+1);
+   for(const x of c)candles.push({symbol:m.symbol,timeframe:tf,candle_at:new Date(x.epoch*1000).toISOString(),open:x.open,high:x.high,low:x.low,close:x.close});
+   const tick=ticks.get(m.symbol);if(c.length>=100&&tick&&now-tick.epoch<=15&&tick.epoch<=now+2){const v=c.map((x:any)=>x.close),k=v.length-1,p=k-1,a=atr(c)[k];if(Number.isFinite(a)&&a>0&&Math.abs(tick.quote-v[k])<=a*.25){const e20=ema(v,20),e50=ema(v,50),rv=rsi(v),risk=a*1.5;
+    const add=(strategy:string,direction:string|null,why:string[])=>{if(!direction)return;const up=direction==="long";signals.push({scan_id:run.id,symbol:m.symbol,market_name:m.name,timeframe:tf,strategy,direction,entry:tick.quote,stop_loss:up?tick.quote-risk:tick.quote+risk,take_profit:up?tick.quote+risk:tick.quote-risk,candle_at:new Date(tick.epoch*1000).toISOString(),rationale:why,status:"CANDIDATE_ONLY"});};
+    add("EMA Trend Pullback",e20[k]>e50[k]&&v[p]<=e20[p]&&v[k]>e20[k]&&c[k].low<=e20[k]?"long":e20[k]<e50[k]&&v[p]>=e20[p]&&v[k]<e20[k]&&c[k].high>=e20[k]?"short":null,["EMA20/50","Pullback EMA20"]);
+    add("RSI Reversal",rv[k]<25&&v[k]>c[p].high?"long":rv[k]>75&&v[k]<c[p].low?"short":null,["RSI extreme et confirmation"]);
+    const bands=(i:number,s:number)=>{const w=v.slice(i-19,i+1),mid=w.reduce((x,y)=>x+y,0)/20,sd=Math.sqrt(w.reduce((x,y)=>x+(y-mid)**2,0)/20);return mid+s*2*sd;};
+    add("Bollinger Re-entry",v[p]<bands(p,-1)&&v[k]>bands(k,-1)?"long":v[p]>bands(p,1)&&v[k]<bands(k,1)?"short":null,["Reintegration Bollinger"]);
+    const hi=Math.max(...c.slice(k-20,k).map((x:any)=>x.high)),lo=Math.min(...c.slice(k-20,k).map((x:any)=>x.low));
+    add("Donchian Breakout",v[k]>hi?"long":v[k]<lo?"short":null,["Cassure Donchian 20"]);
+    const mom=v[k]-v[k-3];add("Momentum Expansion",mom>a*1.2?"long":mom< -a*1.2?"short":null,["Momentum > 1.2 ATR"]);
+   }}good++;
+  }catch{bad++;}}
+  for(let i=0;i<candles.length;i+=200)await rest("deriv_market_candles?on_conflict=symbol,timeframe,candle_at",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify(candles.slice(i,i+200))});
+  for(let i=0;i<signals.length;i+=100)await rest("deriv_strategy_candidates?on_conflict=scan_id,symbol,timeframe,strategy,candle_at",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify(signals.slice(i,i+100))});
+  const status=bad===resolved.length*5?"failed":bad?"partial":"completed";
+  await rest("deriv_scan_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status,completed_at:new Date().toISOString(),markets_scanned:resolved.length,tasks_total:resolved.length*25,tasks_failed:bad,candidates_saved:signals.length,metadata:{markets_resolved:resolved.length,markets_skipped:markets.length-resolved.length,history_requests_ok:good,history_requests_failed:bad,timeframes:frames.map(x=>x[0]),strategies:5,candidate_only:true}})});
+  await rest("deriv_market_candles?candle_at=lt."+encodeURIComponent(new Date(Date.now()-30*86400000).toISOString()),{method:"DELETE"});
+  await rest("deriv_scan_runs?started_at=lt."+encodeURIComponent(new Date(Date.now()-30*86400000).toISOString()),{method:"DELETE"});
+  return Response.json({status,scan_id:run.id,markets_resolved:resolved.length,markets_skipped:markets.length-resolved.length,history_requests_ok:good,history_requests_failed:bad,evaluations:resolved.length*25,candidates:signals.length});
+ } catch(e){await rest("deriv_scan_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status:"failed",completed_at:new Date().toISOString(),metadata:{error:String(e)}})}).catch(()=>{});return Response.json({error:String(e)},{status:500});}
+ finally{ws.close();}
+});
