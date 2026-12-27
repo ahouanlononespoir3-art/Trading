@@ -25,27 +25,27 @@ test("normalizes valid Deriv ticks and rejects malformed payloads", () => {
 });
 
 test("updates the current candle without changing its opening price", () => {
-  const initial = [candle(1_700_000_000, 100, 102, 98, 101)];
+  const initial = [candle(1_700_000_040, 100, 102, 98, 101)];
   const result = mergeLiveTickIntoCandles(initial, {
-    symbol: "R_100", epoch: 1_700_000_030, quote: 105,
+    symbol: "R_100", epoch: 1_700_000_070, quote: 105,
   }, 60);
-  assert.deepEqual(result[0], candle(1_700_000_000, 100, 105, 98, 105));
+  assert.deepEqual(result[0], candle(1_700_000_040, 100, 105, 98, 105));
   assert.deepEqual(initial[0], candle(1_700_000_000, 100, 102, 98, 101));
 });
 
 test("starts a new candle when the timeframe bucket advances", () => {
-  const initial = [candle(1_700_000_000)];
+  const initial = [candle(1_700_000_040)];
   const result = mergeLiveTickIntoCandles(initial, {
-    symbol: "R_100", epoch: 1_700_000_060, quote: 103,
+    symbol: "R_100", epoch: 1_700_000_100, quote: 103,
   }, 60);
   assert.equal(result.length, 2);
-  assert.deepEqual(result[1], candle(1_700_000_060, 103, 103, 103, 103));
+  assert.deepEqual(result[1], candle(1_700_000_100, 103, 103, 103, 103));
 });
 
 test("ignores delayed ticks from an older candle bucket", () => {
-  const initial = [candle(1_700_000_060, 100, 104, 99, 103)];
+  const initial = [candle(1_700_000_100, 100, 104, 99, 103)];
   const result = mergeLiveTickIntoCandles(initial, {
-    symbol: "R_100", epoch: 1_700_000_030, quote: 95,
+    symbol: "R_100", epoch: 1_700_000_070, quote: 95,
   }, 60);
   assert.equal(result, initial);
 });
