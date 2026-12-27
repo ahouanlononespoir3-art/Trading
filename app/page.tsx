@@ -121,10 +121,12 @@ export default function Home(){
    setMessage(remoteFailure?"Historique serveur indisponible ("+remoteFailure+") et historique local insuffisant.":"Historique insuffisant : il faut au moins 150 bougies complètes et valides.");
    setBacktestBusy(false);return;
   }
-  const result=runWalkForwardBacktest({symbol:market.symbol,displayName:market.name,timeframeSeconds:tf.seconds,candles:closed,trainFraction:.7,minimumCandles:150});
-  setBacktestResult(result);
-  setMessage(result.status==="COMPLETED"?(remoteFailure?"Historique serveur indisponible : test de secours sur le graphique local. ":"")+"Backtest chronologique exploratoire terminé. Vérifie le nombre de trades et les limites avant toute interprétation.":"Historique insuffisant ou invalide : aucune performance n’a été calculée.");
-  setBacktestBusy(false);
+  try{
+   const result=runWalkForwardBacktest({symbol:market.symbol,displayName:market.name,timeframeSeconds:tf.seconds,candles:closed,trainFraction:.7,minimumCandles:150});
+   setBacktestResult(result);
+   setMessage(result.status==="COMPLETED"?(remoteFailure?"Historique serveur indisponible : test de secours sur le graphique local. ":"")+"Backtest chronologique exploratoire terminé. Vérifie le nombre de trades et les limites avant toute interprétation.":"Historique insuffisant ou invalide : aucune performance n’a été calculée.");
+  }catch(error){setBacktestResult(null);setMessage(error instanceof Error?"Backtest impossible : "+error.message:"Backtest impossible avec cet historique.")}
+  finally{setBacktestBusy(false)}
  };
  const analyseAllMarkets=(automatic=false)=>{
   const plan=buildMarketScanPlan(dataRef.current,timeframes,Math.floor(Date.now()/1000));
