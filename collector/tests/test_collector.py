@@ -61,6 +61,27 @@ class CollectorTests(unittest.TestCase):
             self.assertEqual(count, 1)
             store.close()
 
+    def test_historical_backfill_persists_only_valid_closed_m1_candles(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = TickStore(Path(directory) / "ticks.sqlite3")
+            now = int(__import__("time").time())
+            closed_epoch = ((now // 60) - 2) * 60
+            saved = store.save_historical_candles("R_10", [
+                {"epoch": closed_epoch, "open": "100", "high": "105", "low": "99", "close": "103"},
+                {"epoch": closed_epoch + 60, "open": "103", "high": "108", "low": "102", "close": "107"},
+                {"epoch": closed_epoch + 120, "open": "107", "high": "109", "low": "106", "close": "108"},
+                {"epoch": closed_epoch + 180, "open": "100", "high": "99", "low": "101", "close": "102"},
+            ])
+            self.assertEqual(saved, 2)
+            rows = store.db.execute(
+                "SELECT bucket_epoch,open,high,low,close FROM candles_m1 WHERE symbol=? ORDER BY bucket_epoch",
+                ("R_10",),
+            ).fetchall()
+            self.assertEqual(len(rows), 2)
+            self.assertEqual(rows[0], (closed_epoch, "100", "105", "99", "103"))
+            self.assertEqual(rows[1], (closed_epoch + 60, "103", "108", "102", "107"))
+            store.close()
+
     def test_retention_prunes_raw_ticks_but_preserves_aggregated_candles(self):
         with tempfile.TemporaryDirectory() as directory:
             store = TickStore(Path(directory) / "ticks.sqlite3")

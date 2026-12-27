@@ -170,6 +170,52 @@ class TickStore:
         self.db.commit()
         return inserted
 
+    def save_historical_candles(self, symbol: str, candles: list[dict[str, Any]]) -> int:
+        """Persist validated, fully closed M1 candles received from Deriv history."""
+        if not symbol or not isinstance(candles, list):
+            return 0
+        now = int(time.time())
+        saved = 0
+        for candle in candles:
+            try:
+                raw_epoch = candle.get("epoch")
+                if isinstance(raw_epoch, bool):
+                    continue
+                epoch_value = float(raw_epoch)
+                if not math.isfinite(epoch_value) or not epoch_value.is_integer():
+                    continue
+                epoch = int(epoch_value)
+                values = [float(candle.get(key)) for key in ("open", "high", "low", "close")]
+                open_price, high, low, close = values
+                if epoch <= 0 or epoch % 60 != 0 or epoch + 60 > now:
+                    continue
+                if not all(math.isfinite(value) and value > 0 for value in values):
+                    continue
+                if high < max(open_price, close, low) or low > min(open_price, close, high):
+                    continue
+            except (TypeError, ValueError, OverflowError):
+                continue
+            self.db.execute(
+                """
+                INSERT INTO candles_m1(
+                    symbol,bucket_epoch,open_epoch,close_epoch,open,high,low,close,tick_count
+                ) VALUES(?,?,?,?,?,?,?,?,0)
+                ON CONFLICT(symbol,bucket_epoch) DO UPDATE SET
+                    open=excluded.open,
+                    high=MAX(CAST(candles_m1.high AS REAL), CAST(excluded.high AS REAL)),
+                    low=MIN(CAST(candles_m1.low AS REAL), CAST(excluded.low AS REAL)),
+                    close=excluded.close,
+                    open_epoch=excluded.open_epoch,
+                    close_epoch=excluded.close_epoch
+                """,
+                (symbol, epoch, epoch, epoch + 59, str(candle["open"]), str(candle["high"]),
+                 str(candle["low"]), str(candle["close"])),
+            )
+            saved += 1
+        if saved:
+            self.db.commit()
+        return saved
+
     def prune_old_ticks(self, before_epoch: int) -> int:
         """Bound raw tick and event storage while preserving aggregated M1 candles."""
         cursor = self.db.execute("DELETE FROM ticks WHERE epoch < ?", (before_epoch,))
@@ -203,6 +249,28 @@ async def retention_maintenance(store: TickStore, stop: asyncio.Event) -> None:
             LOG.info("Retention cleanup removed %d raw ticks older than %d days", removed, TICK_RETENTION_DAYS)
 
 
+async def request_next_backfill(
+    ws: Any,
+    queue: list[str],
+    pending: dict[int, str],
+    request_id: list[int],
+) -> None:
+    if not queue:
+        return
+    symbol = queue.pop(0)
+    request_id[0] += 1
+    req_id = request_id[0]
+    pending[req_id] = symbol
+    await ws.send(json.dumps({
+        "ticks_history": symbol,
+        "end": "latest",
+        "count": 5000,
+        "style": "candles",
+        "granularity": 60,
+        "req_id": req_id,
+    }))
+
+
 async def run_collector(stop: asyncio.Event) -> None:
     store = TickStore()
     cutoff = int(time.time()) - TICK_RETENTION_DAYS * 86400
@@ -226,6 +294,9 @@ async def run_collector(stop: asyncio.Event) -> None:
                     store.event("INFO", "WebSocket connected")
                     await ws.send(json.dumps({"active_symbols": "brief", "req_id": 1}))
                     heartbeat = asyncio.create_task(application_heartbeat(ws))
+                    backfill_queue: list[str] = []
+                    backfill_pending: dict[int, str] = {}
+                    backfill_request_id = [1000]
                     async for raw in ws:
                         if stop.is_set():
                             break
@@ -236,7 +307,13 @@ async def run_collector(stop: asyncio.Event) -> None:
                             continue
                         if message.get("error"):
                             error = message["error"]
-                            store.event("ERROR", f"Deriv API error: {error.get('message', 'unknown error')}")
+                            req_id = message.get("req_id") or (message.get("echo_req") or {}).get("req_id")
+                            if isinstance(req_id, int) and req_id in backfill_pending:
+                                symbol = backfill_pending.pop(req_id)
+                                store.event("WARNING", f"Historical backfill failed for {symbol}: {error.get('message', 'unknown error')}")
+                                await request_next_backfill(ws, backfill_queue, backfill_pending, backfill_request_id)
+                            else:
+                                store.event("ERROR", f"Deriv API error: {error.get('message', 'unknown error')}")
                             LOG.warning("Deriv API error: %s", error)
                             continue
                         if message.get("msg_type") == "active_symbols":
@@ -252,6 +329,16 @@ async def run_collector(stop: asyncio.Event) -> None:
                                     "subscribe": 1,
                                     "req_id": 2,
                                 }))
+                                backfill_queue = list(dict.fromkeys(resolved.values()))
+                                await request_next_backfill(ws, backfill_queue, backfill_pending, backfill_request_id)
+                            continue
+                        if message.get("msg_type") == "candles":
+                            req_id = message.get("req_id") or message.get("echo_req", {}).get("req_id")
+                            if isinstance(req_id, int) and req_id in backfill_pending:
+                                symbol = backfill_pending.pop(req_id)
+                                saved = store.save_historical_candles(symbol, message.get("candles") or [])
+                                store.event("INFO", f"Historical backfill {symbol}: {saved} complete M1 candles saved")
+                                await request_next_backfill(ws, backfill_queue, backfill_pending, backfill_request_id)
                             continue
                         if message.get("msg_type") == "tick":
                             tick = message.get("tick") or {}

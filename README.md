@@ -60,3 +60,28 @@ Avant toute activation de vrais signaux, il reste à construire et valider :
 6. Validation effective des 20 symboles Deriv et mesure de la stabilité des abonnements simultanés.
 
 Le noyau d'analyse et ses garde-fous sont décrits dans [src/lib/engine/README.md](src/lib/engine/README.md).
+
+
+## Analyse multi-marchés et stratégies
+
+L'interface permet désormais :
+- d'analyser manuellement un marché sur M1, M15, H1, H4 et D1 ;
+- de lancer un scan séquentiel de tous les marchés Deriv reconnus et disposant d'un tick frais ;
+- d'activer un scan automatique toutes les cinq minutes pendant que la page reste ouverte et connectée ;
+- de conserver les résultats partiels si une réponse de l'API manque ou si le délai global est dépassé.
+
+Le scan complet utilise les cinq stratégies présentes dans le moteur. Il ne fabrique pas de symbole : seuls les codes reçus du catalogue Deriv sont utilisés. Les marchés sans cours récent sont ignorés et comptabilisés. Le scan est exécuté en file séquentielle (une demande d'historique à la fois) pour limiter les rafales d'appels.
+
+L'automatisation est locale au navigateur : elle s'arrête lorsque la page est fermée, que le navigateur suspend l'onglet ou que le flux est déconnecté. Ce n'est pas un service cloud permanent.
+
+## Historique multi-unités de temps du collecteur
+
+`GET /candles/{symbol}?granularity=60&limit=300`
+
+Granularités autorisées : 60 (M1), 900 (M15), 3600 (H1), 14400 (H4), 86400 (D1). Les unités supérieures sont agrégées à partir des bougies M1 complètes. Les périodes incomplètes et les intervalles avec minutes manquantes sont exclus. La limite de sortie est de 5 000 bougies.
+
+Le collecteur doit être hébergé sur un service persistant pour conserver l'historique entre redémarrages. Il n'est pas automatiquement hébergé par le déploiement Next.js/Vercel.
+
+## Laboratoire de backtest
+
+Le Laboratoire expose un test chronologique exploratoire avec séparation 70/30 sur les bougies complètes chargées dans le graphique. Les résultats sont détaillés par stratégie. Cette première simulation n'est pas un walk-forward répété et ne modélise pas les frais, spreads, glissements, latence ou rejets. Elle ne valide aucune rentabilité.

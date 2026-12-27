@@ -104,18 +104,57 @@ def markets() -> dict[str, Any]:
 @app.get("/candles/{symbol}")
 def candles(
     symbol: str,
-    limit: int = Query(default=300, ge=1, le=500),
+    limit: int = Query(default=300, ge=1, le=5000),
+    granularity: int = 60,
 ) -> dict[str, Any]:
     now = int(time.time())
     with connect_readonly() as db:
         known = db.execute("SELECT 1 FROM catalog WHERE symbol=? LIMIT 1", (symbol,)).fetchone()
         if known is None:
             raise HTTPException(status_code=404, detail="Unknown market symbol.")
+        allowed_granularities = {60, 900, 3600, 14400, 86400}
+        if granularity not in allowed_granularities:
+            raise HTTPException(status_code=422, detail="Unsupported candle granularity.")
+        minutes_per_candle = granularity // 60
         rows = db.execute("""
-            SELECT bucket_epoch,open,high,low,close,tick_count
-            FROM candles_m1
-            WHERE symbol=? AND bucket_epoch+60<=?
-            ORDER BY bucket_epoch DESC LIMIT ?
-        """, (symbol, now, limit)).fetchall()
-    result = [dict(row) for row in reversed(rows)]
-    return {"symbol": symbol, "timeframe_seconds": 60, "count": len(result), "candles": result}
+            WITH grouped AS (
+                SELECT
+                    (bucket_epoch / ?) * ? AS start_epoch,
+                    MIN(bucket_epoch) AS first_epoch,
+                    MAX(bucket_epoch) AS last_epoch,
+                    COUNT(*) AS minute_count,
+                    MAX(CAST(high AS REAL)) AS high,
+                    MIN(CAST(low AS REAL)) AS low,
+                    SUM(tick_count) AS tick_count
+                FROM candles_m1
+                WHERE symbol=? AND bucket_epoch+60<=?
+                GROUP BY (bucket_epoch / ?)
+                HAVING minute_count=? AND first_epoch=start_epoch
+                    AND last_epoch=start_epoch+?-60
+                    AND start_epoch+?<=?
+                ORDER BY start_epoch DESC
+                LIMIT ?
+            )
+            SELECT
+                g.start_epoch AS bucket_epoch,
+                (SELECT open FROM candles_m1 c WHERE c.symbol=? AND c.bucket_epoch=g.first_epoch) AS open,
+                g.high AS high,
+                g.low AS low,
+                (SELECT close FROM candles_m1 c WHERE c.symbol=? AND c.bucket_epoch=g.last_epoch) AS close,
+                g.tick_count AS tick_count
+            FROM grouped g
+            ORDER BY g.start_epoch ASC
+        """, (
+            granularity, granularity, symbol, now, granularity,
+            minutes_per_candle, granularity, granularity, now, limit,
+            symbol, symbol,
+        )).fetchall()
+    result = [dict(row) for row in rows]
+    return {
+        "symbol": symbol,
+        "timeframe_seconds": granularity,
+        "count": len(result),
+        "candles": result,
+        "complete_only": True,
+        "note": "Higher timeframes are aggregated from complete M1 candles; intervals with missing minutes are excluded.",
+    }
