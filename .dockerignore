@@ -1,0 +1,10 @@
+.git
+.github
+.next
+node_modules
+.vercel
+.env
+.env.*
+data
+__pycache__
+*.pyc
