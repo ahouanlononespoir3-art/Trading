@@ -8,4 +8,4 @@ export const STRATEGY_IDS = [
 
 export type StrategyId = (typeof STRATEGY_IDS)[number];
 export type StrategyMaturity = "DRAFT" | "RESEARCH" | "FORWARD" | "PAPER_VALIDATED" | "RETIRED";
-export type StrategyEvidenceStatus = "NOT_TESTED" | "TECHNICALLY_TESTED" | "FORWARD_TRACKING" | "INDEPENDENTLY_VALIDATED";
+export type StrategyEvidenceStatus = "NOT_TESTED" | "PARTIALLY_TESTED" | "FORWARD_TRACKING" | "INDEPENDENTLY_VALIDATED";
