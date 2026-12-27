@@ -10,7 +10,7 @@ Last verified: 2026-12-27 20:51 UTC. This is an operational snapshot, not a perf
 - For each resolved market it requests five closed-candle timeframes (M1, M15, H1, H4, D1) and evaluates five technical strategies. The worker requests up to 5,000 M1, 3,000 M15, 1,000 H1, 300 H4, and 1,000 D1 candles per market, subject to Deriv returning fewer bars. With 20 markets this is up to 500 strategy/timeframe evaluations per scan.
 - Candle retention is 365 days. The D1 request is the only configured history request extending beyond 60 days (20 such requests per scan), staying below Deriv's separate 30-requests/minute history bucket. See [Deriv API rate limits](https://developers.deriv.com/docs/limits/) and [ticks_history count behavior](https://developers.deriv.com/comparison/ticks-history/).
 - A scan is marked partial when a market has a missing/stale live quote, a timeframe returns fewer than 100 usable closed candles, or the usable closed-candle series contains malformed interior bars, gaps, duplicates, out-of-order timestamps, or stale history. Malformed leading/trailing boundary bars may be ignored only when the remaining valid segment is contiguous and fresh. Failed task counts represent the affected strategy/timeframe evaluations (five strategies per affected market/timeframe), not just failed HTTP requests.
-- The Laboratory's exploratory backtest reads up to 2,000 stored candles for the selected market/timeframe through the bounded `get_deriv_market_history` RPC, with the local Deriv chart as fallback. The Laboratory and general scan diagnostics are live in Vercel production commit `d4465e4`. The later boundary-candle diagnostic row is merged on `main` but is not yet in production because the newest Vercel deployment was rate-limited. The simulation remains a 70/30 chronological single-pass holdout, not a cost-adjusted or repeatedly validated walk-forward study.
+- The Laboratory's backtest reads up to 2,000 stored candles for the selected market/timeframe through the bounded `get_deriv_market_history` RPC, with the local Deriv chart as fallback. The updated engine runs five disjoint chronological out-of-sample windows with expanding history and fixed strategy rules; the initial history is indicator warm-up, not model training. Spread, per-side slippage, and per-side commission can be entered as R-equivalent costs. All default to zero, which means those costs are not simulated until the operator supplies values measured from the actual account. This remains research tooling, not a broker execution simulator.
 - Results are persisted as `CANDIDATE_ONLY`. This is analysis output, not an executable trading signal and not a trade. No order is sent to Deriv.
 - The separate Python collector under `collector/` is a deployable prototype; it is not the same service as the scheduled Supabase worker and is not documented as running 24/7.
 
@@ -42,13 +42,20 @@ At 2026-12-27 20:51 UTC (after the version-8 worker deployment):
 
 The extended collector has materially widened the history, but the sample is still uneven: the latest database snapshot contains about 2,000 bars per market for M1 and M15, 1,000 for H1, 300 for H4, and 364 for D1. That is enough to begin repeatable research runs, but not enough to declare strategies validated. An exploratory M1 outcome check is not a formal backtest: observations can overlap, execution costs and latency are not modelled, and higher-timeframe candidates need more forward outcomes. Do not publish a win rate or claim profitability from these data.
 
-Before treating any strategy as validated, implement a repeatable walk-forward evaluation with:
-- strictly chronological train/validation/test partitions and no look-ahead;
-- deduplication and explicit handling of overlapping candidate exposures;
-- spread, fees, slippage, execution delay, and missed/rejected entries;
-- TP-first, SL-first, same-candle ambiguity, timeout, and missing-data outcomes;
-- per-market, timeframe, strategy, and market-regime reporting;
-- expectancy in R, profit factor, drawdown, sample size, and confidence intervals.
+The local research engine now provides a first repeated walk-forward layer:
+- five chronologically disjoint test windows, with an expanding history available before each signal;
+- fixed strategy rules, explicitly no fitting or optimization of parameters on the test windows;
+- per-window and per-strategy counts, expectancy in R, profit factor, net R and drawdown;
+- configurable round-trip spread, per-side slippage and per-side commission, all expressed in R-equivalent units;
+- TP-first, SL-first, same-candle ambiguity, expiry, open and incomplete-history outcomes.
+
+This is a material improvement, not full strategy validation. The cost inputs default to zero and must be populated from measured Deriv contract/account conditions; zero must never be interpreted as free execution. Remaining work before any performance claim:
+- collect enough forward history across months and market regimes, especially H4/D1;
+- validate the cost conversion against the exact Deriv contract, quote convention, stake and payout model (R-equivalent values are user-supplied assumptions, not broker quotes);
+- model execution delay, missed/rejected entries, gaps and adverse fills;
+- deduplicate signals into a realistic portfolio with explicit concurrency, capital allocation and exposure limits;
+- add confidence intervals and robustness checks across market regimes;
+- independently reproduce results on a separate untouched period and compare with a paper-trading journal.
 
 ## Deployment and migration caveat
 
