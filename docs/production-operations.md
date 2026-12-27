@@ -52,7 +52,7 @@ Before treating any strategy as validated, implement a repeatable walk-forward e
 
 ## Deployment and migration caveat
 
-The deployed Edge Function source is tracked in `supabase/functions/scheduled-market-scan/index.ts`. The new bounded market-history RPC is tracked by `supabase/migrations/20261227201545_add_public_market_history_rpc.sql` and was applied incrementally to the live project. However, the live Supabase project reports 10 applied migrations while the repository still does not contain the complete historical `supabase/migrations/` sequence. The full database schema is therefore not yet reproducible from Git alone. Do not reset or bootstrap the live project from this repository until the missing migration history has been reconstructed and reviewed.
+The deployed Edge Function source is tracked in `supabase/functions/scheduled-market-scan/index.ts`. The new bounded market-history RPC is tracked by `supabase/migrations/20261227201545_add_public_market_history_rpc.sql` and was applied incrementally to the live project. However, the live Supabase project reports 11 applied migrations while the repository still does not contain the complete historical `supabase/migrations/` sequence. The full database schema is therefore not yet reproducible from Git alone. Do not reset or bootstrap the live project from this repository until the missing migration history has been reconstructed and reviewed.
 
 ## Routine checks
 
