@@ -1,5 +1,6 @@
 export type Direction = "BUY" | "SELL";
-export type MarketCandle = { epoch: number; open: number; high: number; low: number; close: number };
+import type { MarketCandle } from "../../domain/market-data/types";
+export type { MarketCandle } from "../../domain/market-data/types";
 export type MarketSnapshot = {
   symbol: string;
   displayName: string;
@@ -9,12 +10,8 @@ export type MarketSnapshot = {
   lastTickEpoch: number;
   receivedAt: number;
 };
-export type StrategyId =
-  | "ema-pullback"
-  | "rsi-reversal"
-  | "bollinger-reentry"
-  | "donchian-breakout"
-  | "momentum-expansion";
+import type { StrategyId } from "../../domain/strategy/types";
+export type { StrategyId } from "../../domain/strategy/types";
 export type CandidateSignal = {
   id: string;
   symbol: string;
