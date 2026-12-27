@@ -1,5 +1,6 @@
 import type { BacktestTrade } from "./backtest";
 
+export type PortfolioRunInput = { symbol: string; timeframeSeconds: number; trades: BacktestTrade[] };
 export type PortfolioTradeInput = { symbol: string; timeframeSeconds: number; trade: BacktestTrade };
 export type PortfolioSelection = PortfolioTradeInput & { reservationEndEpoch: number };
 export type PortfolioBacktestResult = {
@@ -13,7 +14,7 @@ export type PortfolioBacktestResult = {
 
 /** Deterministic risk-normalized portfolio selection across single-market walk-forward runs. */
 export function buildPortfolioBacktest(input: {
-  runs: PortfolioTradeInput[]; maxConcurrentPositions?: number; onePositionPerSymbol?: boolean;
+  runs: PortfolioRunInput[]; maxConcurrentPositions?: number; onePositionPerSymbol?: boolean;
 }): PortfolioBacktestResult {
   const maxConcurrentPositions = input.maxConcurrentPositions ?? 3;
   const onePositionPerSymbol = input.onePositionPerSymbol ?? true;
@@ -66,8 +67,8 @@ export function buildPortfolioBacktest(input: {
     for (let i=active.length-1;i>=0;i--) if (active[i].reservationEndEpoch <= entry) active.splice(i,1);
     if (onePositionPerSymbol && active.some(p=>p.symbol===item.symbol)) { result.rejectedSymbolConflict++; continue; }
     if (active.length>=maxConcurrentPositions) { result.rejectedCapacity++; continue; }
-    const decided = ["TP_HIT","SL_HIT","AMBIGUOUS","EXPIRED"].includes(item.trade.outcome);
-    const reservationEndEpoch = decided && item.trade.exitEpoch !== null ? item.trade.exitEpoch+1 : item.trade.validUntil;
+    const hasTerminalExit = ["TP_HIT","SL_HIT","AMBIGUOUS","EXPIRED"].includes(item.trade.outcome);
+    const reservationEndEpoch = hasTerminalExit && item.trade.exitEpoch !== null ? item.trade.exitEpoch+1 : item.trade.validUntil;
     const accepted={...item,reservationEndEpoch}; result.acceptedTrades.push(accepted); active.push(accepted);
   }
   const decided = result.acceptedTrades.filter(({trade})=>
@@ -80,9 +81,9 @@ export function buildPortfolioBacktest(input: {
   result.costsR=decided.reduce((s,{trade})=>s+trade.costR,0);
   result.netR=decided.reduce((s,{trade})=>s+trade.resultR!,0);
   result.expectancyR=decided.length?result.netR/decided.length:null;
-  const wins=decided.reduce((s,{trade})=>s+Math.max(0,trade.resultR!),0);
-  const losses=Math.abs(decided.reduce((s,{trade})=>s+Math.min(0,trade.resultR!),0));
-  result.profitFactor=decided.length&&losses>0?wins/losses:null;
+  const winningR=decided.reduce((s,{trade})=>s+Math.max(0,trade.resultR!),0);
+  const losingR=Math.abs(decided.reduce((s,{trade})=>s+Math.min(0,trade.resultR!),0));
+  result.profitFactor=decided.length&&losingR>0?winningR/losingR:null;
   let equity=0,peak=0;
   for(const {trade} of decided){equity+=trade.resultR!;peak=Math.max(peak,equity);result.maxDrawdownR=Math.max(result.maxDrawdownR,peak-equity);}
   return result;
