@@ -10,12 +10,8 @@ export type MarketSnapshot = {
   lastTickEpoch: number;
   receivedAt: number;
 };
-export type StrategyId =
-  | "ema-pullback"
-  | "rsi-reversal"
-  | "bollinger-reentry"
-  | "donchian-breakout"
-  | "momentum-expansion";
+import type { StrategyId } from "../../domain/strategy/types";
+export type { StrategyId } from "../../domain/strategy/types";
 export type CandidateSignal = {
   id: string;
   symbol: string;
