@@ -1,5 +1,6 @@
 export type Direction = "BUY" | "SELL";
-export type MarketCandle = { epoch: number; open: number; high: number; low: number; close: number };
+import type { MarketCandle } from "../../domain/market-data/types";
+export type { MarketCandle } from "../../domain/market-data/types";
 export type MarketSnapshot = {
   symbol: string;
   displayName: string;
