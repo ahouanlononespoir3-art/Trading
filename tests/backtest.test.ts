@@ -17,6 +17,8 @@ test("backtest refuses insufficient history and never invents statistics", () =>
   assert.equal(result.status, "INSUFFICIENT_DATA");
   assert.equal(result.metrics.decided, 0);
   assert.equal(result.metrics.winRatePercent, null);
+  assert.equal(result.metrics.winRateCi95Low, null);
+  assert.equal(result.metrics.winRateCi95High, null);
 });
 
 test("backtest validates contiguous, aligned OHLC history", () => {
@@ -135,4 +137,17 @@ test("backtest refuses negative or non-finite execution-cost assumptions", () =>
     costs: { spreadR: -0.1 },
   });
   assert.equal(result.status, "INSUFFICIENT_DATA");
+});
+
+test("backtest reports a Wilson 95 percent interval for the net win rate", () => {
+  const result = runWalkForwardBacktest({
+    symbol: "R_100", displayName: "Volatility 100 Index",
+    timeframeSeconds: 60, candles: breakoutHistory("TP_HIT"),
+  });
+  assert.equal(result.status, "COMPLETED");
+  assert.ok(result.metrics.decided > 0);
+  assert.ok(result.metrics.winRateCi95Low !== null);
+  assert.ok(result.metrics.winRateCi95High !== null);
+  assert.ok(result.metrics.winRateCi95Low! <= result.metrics.winRatePercent!);
+  assert.ok(result.metrics.winRateCi95High! >= result.metrics.winRatePercent!);
 });
