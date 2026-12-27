@@ -9,8 +9,9 @@ Application personnelle d'analyse des indices synthétiques Deriv. Interface fra
 - Diagnostic visible du catalogue lorsque des indices ciblés ne sont pas reconnus, avec les noms et codes synthétiques apparentés renvoyés par Deriv.
 - Affichage du nombre de ticks reçus par marché et du nombre d'indices reconnus/en direct pendant la session.
 - Affichage des cours uniquement à réception de données réelles, avec mini-courbe des derniers ticks par indice.
-- Demande à la demande de 300 bougies M1 sur l'indice sélectionné.
-- Cinq détecteurs techniques initiaux : EMA pullback, RSI reversal, Bollinger re-entry, Donchian breakout et momentum expansion.
+- Demande à la demande de 300 bougies sur M1, M15, H1, H4 et D1 pour l'indice sélectionné.
+- Cinq détecteurs techniques initiaux : EMA pullback, RSI reversal, Bollinger re-entry, Donchian breakout et momentum expansion, évalués sur cinq unités de temps.
+- Les correspondances de catalogue ambiguës sont ignorées dans le navigateur comme dans le collecteur, plutôt que de sélectionner arbitrairement un symbole.
 - RSI neutre à 50 lorsque la fenêtre ne présente aucun gain ni aucune perte, pour éviter un faux état de surachat sur un marché plat.
 - Contrôles de fraîcheur, cohérence OHLC, clôture des bougies, chronologie, trous de données et déviation du prix.
 - Niveaux théoriques SL et TP calculés en multiples d'ATR.
