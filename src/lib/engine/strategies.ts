@@ -60,12 +60,12 @@ export function evaluateStrategies(snapshot: MarketSnapshot, now = Math.floor(Da
   if (!Number.isSafeInteger(timeframeSeconds) || timeframeSeconds < 1) {
     return base.map(id => reject(id, "Unité de temps invalide.", timeframeSeconds));
   }
+  if (!Number.isFinite(snapshot.receivedAt) || snapshot.receivedAt > now + 2 || now - snapshot.receivedAt > 30) {
+    return base.map(id => reject(id, "Réception de l’historique trop ancienne ou horodatage incohérent.", timeframeSeconds));
+  }
   if (!Number.isSafeInteger(lastTickEpoch) || lastTickEpoch <= 0 || !Number.isFinite(now) ||
       now - lastTickEpoch > MAX_TICK_AGE_SECONDS || now < lastTickEpoch - 2) {
     return base.map(id => reject(id, "Flux de ticks périmé ou horodatage incohérent.", timeframeSeconds));
-  }
-  if (!Number.isFinite(snapshot.receivedAt) || snapshot.receivedAt > now + 2 || now - snapshot.receivedAt > 30) {
-    return base.map(id => reject(id, "Réception de l’historique trop ancienne ou horodatage incohérent.", timeframeSeconds));
   }
   if (!Array.isArray(snapshot.candles)) return base.map(id => reject(id, "Historique OHLC indisponible.", timeframeSeconds));
 
