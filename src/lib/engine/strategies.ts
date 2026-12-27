@@ -11,8 +11,8 @@ const labels: Record<StrategyId, string> = {
   "momentum-expansion": "Momentum Expansion",
 };
 
-function reject(strategyId: StrategyId, reason: string): StrategyEvaluation {
-  return { strategyId, label: labels[strategyId], candidate: null, reason };
+function reject(strategyId: StrategyId, reason: string, timeframeSeconds?: number): StrategyEvaluation {
+  return { strategyId, label: labels[strategyId], candidate: null, reason, timeframeSeconds };
 }
 
 /**
@@ -55,19 +55,19 @@ export function evaluateStrategies(snapshot: MarketSnapshot, now = Math.floor(Da
   const { timeframeSeconds, lastTickEpoch, currentPrice } = snapshot;
   const base: StrategyId[] = ["ema-pullback", "rsi-reversal", "bollinger-reentry", "donchian-breakout", "momentum-expansion"];
   if (!snapshot.symbol || typeof snapshot.displayName !== "string" || !Number.isFinite(currentPrice) || currentPrice <= 0) {
-    return base.map(id => reject(id, "Cours ou marché invalide."));
+    return base.map(id => reject(id, "Cours ou marché invalide.", timeframeSeconds));
   }
   if (!Number.isSafeInteger(timeframeSeconds) || timeframeSeconds < 1) {
-    return base.map(id => reject(id, "Unité de temps invalide."));
+    return base.map(id => reject(id, "Unité de temps invalide.", timeframeSeconds));
   }
   if (!Number.isSafeInteger(lastTickEpoch) || lastTickEpoch <= 0 || !Number.isFinite(now) ||
       now - lastTickEpoch > MAX_TICK_AGE_SECONDS || now < lastTickEpoch - 2) {
-    return base.map(id => reject(id, "Flux de ticks périmé ou horodatage incohérent."));
+    return base.map(id => reject(id, "Flux de ticks périmé ou horodatage incohérent.", timeframeSeconds));
   }
   if (!Number.isFinite(snapshot.receivedAt) || snapshot.receivedAt > now + 2 || now - snapshot.receivedAt > 30) {
-    return base.map(id => reject(id, "Réception de l’historique trop ancienne ou horodatage incohérent."));
+    return base.map(id => reject(id, "Réception de l’historique trop ancienne ou horodatage incohérent.", timeframeSeconds));
   }
-  if (!Array.isArray(snapshot.candles)) return base.map(id => reject(id, "Historique OHLC indisponible."));
+  if (!Array.isArray(snapshot.candles)) return base.map(id => reject(id, "Historique OHLC indisponible.", timeframeSeconds));
 
   // Validate the entire received series before excluding the still-open candle.
   // Silently filtering malformed rows could hide a broken feed or duplicate timestamps.
@@ -77,30 +77,30 @@ export function evaluateStrategies(snapshot: MarketSnapshot, now = Math.floor(Da
         ![c.open, c.high, c.low, c.close].every(Number.isFinite) ||
         c.open <= 0 || c.close <= 0 || c.low <= 0 ||
         c.high < Math.max(c.open, c.close, c.low) || c.low > Math.min(c.open, c.close, c.high)) {
-      return base.map(id => reject(id, "Historique OHLC invalide."));
+      return base.map(id => reject(id, "Historique OHLC invalide.", timeframeSeconds));
     }
-    if (c.epoch > now + 1) return base.map(id => reject(id, "Bougie horodatée dans le futur."));
+    if (c.epoch > now + 1) return base.map(id => reject(id, "Bougie horodatée dans le futur.", timeframeSeconds));
     if (i && c.epoch <= snapshot.candles[i - 1].epoch) {
-      return base.map(id => reject(id, "Horodatages OHLC non croissants."));
+      return base.map(id => reject(id, "Horodatages OHLC non croissants.", timeframeSeconds));
     }
     if (i && c.epoch - snapshot.candles[i - 1].epoch > timeframeSeconds * 2) {
-      return base.map(id => reject(id, "Trou détecté dans la série de bougies."));
+      return base.map(id => reject(id, "Trou détecté dans la série de bougies.", timeframeSeconds));
     }
   }
 
   const validCandles = snapshot.candles.filter(c => c.epoch + timeframeSeconds <= now + 1);
   if (validCandles.length < MIN_CANDLES) {
-    return base.map(id => reject(id, `Bougies clôturées insuffisantes : ${validCandles.length}/${MIN_CANDLES}.`));
+    return base.map(id => reject(id, `Bougies clôturées insuffisantes : ${validCandles.length}/${MIN_CANDLES}.`, timeframeSeconds));
   }
   const candles = validCandles;
   const closes = candles.map(c => c.close), last = candles.length - 1, prev = last - 1;
   const atrs = atr(candles, 14), a = atrs[last];
-  if (!Number.isFinite(a) || a <= 0) return base.map(id => reject(id, "ATR indisponible ou nul."));
+  if (!Number.isFinite(a) || a <= 0) return base.map(id => reject(id, "ATR indisponible ou nul.", timeframeSeconds));
   const output: StrategyEvaluation[] = [];
   const add = (id: StrategyId, direction: "BUY" | "SELL" | null, why: string[]) => {
-    if (!direction) { output.push(reject(id, "Conditions d’entrée non réunies.")); return; }
+    if (!direction) { output.push(reject(id, "Conditions d’entrée non réunies.", timeframeSeconds)); return; }
     const candidate = buildCandidate(snapshot, id, direction, a, why);
-    output.push(candidate ? { strategyId:id, label:labels[id], candidate, reason:"Configuration détectée — candidate non validée." } : reject(id, "Le prix a déjà trop dévié de l’entrée théorique ou les niveaux sont invalides."));
+    output.push(candidate ? { strategyId:id, label:labels[id], candidate, reason:"Configuration détectée — candidate non validée.", timeframeSeconds } : reject(id, "Le prix a déjà trop dévié de l’entrée théorique ou les niveaux sont invalides.", timeframeSeconds));
   };
 
   const e20 = ema(closes,20), e50 = ema(closes,50);
