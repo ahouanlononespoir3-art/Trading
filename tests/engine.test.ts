@@ -233,6 +233,34 @@ test("trade outcome records an SL hit", () => {
   if(result.status === "SL_HIT") assert.equal(result.resultR, -1);
 });
 
+test("trade outcome applies adverse opening gaps beyond the stop for BUY and SELL", () => {
+  const buy = candidate("R_100", "ema-pullback", "BUY");
+  const buyGap = resolveTradeOutcome(buy, [{epoch:1020,open:98.5,high:99,low:98,close:98.2}], 1100);
+  assert.equal(buyGap.status, "SL_HIT");
+  if (buyGap.status === "SL_HIT") {
+    assert.equal(buyGap.exitPrice, 98.5);
+    assert.equal(buyGap.resultR, -1.5);
+  }
+
+  const sell = candidate("R_100", "ema-pullback", "SELL");
+  const sellGap = resolveTradeOutcome(sell, [{epoch:1020,open:101.5,high:101.7,low:101.2,close:101.6}], 1100);
+  assert.equal(sellGap.status, "SL_HIT");
+  if (sellGap.status === "SL_HIT") {
+    assert.equal(sellGap.exitPrice, 101.5);
+    assert.equal(sellGap.resultR, -1.5);
+  }
+});
+
+test("target gaps are filled conservatively at the target, not at a better opening price", () => {
+  const buy = candidate("R_100", "ema-pullback", "BUY");
+  const result = resolveTradeOutcome(buy, [{epoch:1020,open:102,high:102.5,low:101.5,close:102.2}], 1100);
+  assert.equal(result.status, "TP_HIT");
+  if (result.status === "TP_HIT") {
+    assert.equal(result.exitPrice, buy.takeProfit);
+    assert.equal(result.resultR, 1);
+  }
+});
+
 test("trade outcome refuses to guess when TP and SL are in one candle", () => {
   const c = candidate("R_100", "ema-pullback");
   const result = resolveTradeOutcome(c, [{epoch:1020,open:100,high:102,low:98,close:100}], 1100);

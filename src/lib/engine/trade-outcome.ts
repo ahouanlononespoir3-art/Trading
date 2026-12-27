@@ -8,6 +8,7 @@ export type TradeOutcome =
 
 /**
  * Uses only fully closed candles after the entry candle.
+ * Stop gaps are filled at the worse candle open; target fills are conservatively capped at TP.
  * A candle straddling expiry cannot establish whether a touch happened in time.
  * Malformed timestamps are never silently discarded: doing so could turn a
  * damaged history into a falsely confirmed TP, SL, or expiration.
@@ -59,8 +60,16 @@ export function resolveTradeOutcome(candidate: CandidateSignal, candles: MarketC
       return { status: "AMBIGUOUS", exitEpoch: candle.epoch, reason: "La bougie traverse l’expiration et un niveau : l’ordre temporel est inconnu." };
     }
     if (stopTouched && targetTouched) return { status: "AMBIGUOUS", exitEpoch: candle.epoch, reason: "SL et TP présents dans la même bougie : leur ordre est inconnu." };
-    if (stopTouched) return { status: "SL_HIT", exitPrice: stopLoss, exitEpoch: candle.epoch, resultR: -1 };
-    if (targetTouched) return { status: "TP_HIT", exitPrice: takeProfit, exitEpoch: candle.epoch, resultR: Math.abs(takeProfit - entry) / riskDistance };
+    if (stopTouched) {
+      const exitPrice = direction === "BUY" ? Math.min(candle.open, stopLoss) : Math.max(candle.open, stopLoss);
+      const resultR = direction === "BUY" ? (exitPrice - entry) / riskDistance : (entry - exitPrice) / riskDistance;
+      return { status: "SL_HIT", exitPrice, exitEpoch: candle.epoch, resultR };
+    }
+    if (targetTouched) {
+      const exitPrice = takeProfit;
+      const resultR = direction === "BUY" ? (exitPrice - entry) / riskDistance : (entry - exitPrice) / riskDistance;
+      return { status: "TP_HIT", exitPrice, exitEpoch: candle.epoch, resultR };
+    }
   }
   const last = ordered.at(-1);
   const checkedThrough = last ? last.epoch + timeframeSeconds : firstFullyClosedStart;
