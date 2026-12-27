@@ -19,6 +19,12 @@ test("RSI returns 100 for a continuous rise after warm-up", () => {
   assert.equal(values[19], 100);
 });
 
+test("RSI returns 50 for a perfectly flat market", () => {
+  const values = rsi(Array.from({ length: 20 }, () => 100), 14);
+  assert.equal(values[14], 50);
+  assert.equal(values[19], 50);
+});
+
 function candidate(symbol: string, strategyId: StrategyId, direction: "BUY" | "SELL" = "BUY"): CandidateSignal {
   const entry = 100;
   const riskDistance = 1;
