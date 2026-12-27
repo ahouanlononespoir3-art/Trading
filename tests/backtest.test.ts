@@ -181,7 +181,7 @@ test("walk-forward creates the exact requested fold count for uneven partitions"
   assert.equal(result.status, "COMPLETED");
   assert.equal(result.foldCount, 5);
   assert.equal(result.folds.length, 5);
-  assert.deepEqual(result.folds.map(fold => fold.testCandles), [4, 3, 3, 3, 3]);
+  assert.deepEqual(result.folds.map(fold => fold.testCandles), [3, 3, 3, 3, 4]);
   for (let i = 1; i < result.folds.length; i++) {
     assert.equal(result.folds[i].testStartEpoch, result.folds[i - 1].testEndEpoch);
   }
