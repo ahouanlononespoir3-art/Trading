@@ -48,3 +48,31 @@ test("rejects invalid timeframes and unsafe clock inputs", () => {
   assert.equal(invalidClock.tasks.length, 0);
   assert.equal(invalidClock.skippedMarkets, 1);
 });
+
+
+test("deduplicates repeated market symbols and keeps the freshest quote", () => {
+  const plan = buildMarketScanPlan([
+    { name: "R 100 old alias", symbol: "R_100", price: 100, epoch: 1_700_000_000 },
+    { name: "Volatility 100 Index", symbol: "R_100", price: 101, epoch: 1_700_000_009 },
+    { name: "Volatility 50 Index", symbol: "R_50", price: 50, epoch: 1_700_000_009 },
+  ], [{ label: "M1", seconds: 60 }], 1_700_000_010);
+  assert.equal(plan.eligibleMarkets, 2);
+  assert.equal(plan.duplicateMarkets, 1);
+  assert.equal(plan.skippedMarkets, 1);
+  assert.equal(plan.tasks.find(task => task.symbol === "R_100")?.displayName, "Volatility 100 Index");
+});
+
+test("deduplicates equivalent timeframe durations", () => {
+  const plan = buildMarketScanPlan(
+    [{ name: "Fresh", symbol: "R_100", price: 100, epoch: 1_700_000_000 }],
+    [
+      { label: "M1", seconds: 60 },
+      { label: "1 minute", seconds: 60 },
+      { label: "M15", seconds: 900 },
+    ],
+    1_700_000_010,
+  );
+  assert.equal(plan.tasks.length, 2);
+  assert.equal(plan.duplicateTimeframes, 1);
+  assert.deepEqual(plan.tasks.map(task => task.timeframeLabel), ["M1", "M15"]);
+});
