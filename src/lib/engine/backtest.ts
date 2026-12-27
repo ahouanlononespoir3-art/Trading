@@ -111,6 +111,7 @@ export function runWalkForwardBacktest(input: {
     trades: [] as BacktestTrade[], metrics: emptyMetrics(), byStrategy,
     limitations: [
       "Les résultats dépendent exclusivement de l'historique OHLC fourni et de sa qualité.",
+      "Les signaux simultanés ou chevauchants de plusieurs stratégies sont comptés séparément ; ce n'est pas un portefeuille à exposition unique.",
       "Les coûts, spreads, glissements, latence, rejets et contraintes d'exécution Deriv ne sont pas simulés.",
       "Les signaux restent expérimentaux : ce backtest ne constitue ni une validation financière ni une promesse de performance.",
       "Les bougies OHLC ne révèlent pas l'ordre intrabougie lorsque SL et TP sont touchés ensemble ; ces cas sont classés ambigus.",
