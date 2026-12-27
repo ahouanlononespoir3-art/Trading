@@ -6,6 +6,7 @@ import { parseJournal, recordCandidate, summarizeJournal, updateJournalOutcome, 
 import { resolveTradeOutcome } from "../src/lib/engine/trade-outcome";
 import { getTradingViewSymbol as tradingViewTicker } from "../src/lib/market-sources";
 import { getNextMarketIndex } from "../src/lib/market-navigation";
+import { buildMarketScanPlan } from "../src/lib/engine/market-scan";
 type Candle={epoch:number;open:number;high:number;low:number;close:number};
 type AnalysisResult=ReturnType<typeof evaluateStrategies>[number]&{marketName?:string};
 type AnalysisTask={symbol:string;displayName:string;timeframeSeconds:number;timeframeLabel:string};
@@ -100,9 +101,8 @@ export default function Home(){
   setMessage(result.status==="COMPLETED"?"Backtest chronologique exploratoire terminé. Vérifie le nombre de trades et les limites avant toute interprétation.":"Historique insuffisant ou invalide : aucune performance n’a été calculée.");
  };
  const analyseAllMarkets=(automatic=false)=>{
-  const now=Date.now()/1000,eligible=dataRef.current.filter(m=>m.symbol&&m.price!==undefined&&m.epoch!==undefined&&now-m.epoch<=15);
-  const tasks=eligible.flatMap(m=>timeframes.map(tf=>({symbol:m.symbol!,displayName:m.name,timeframeSeconds:tf.seconds,timeframeLabel:tf.label})));
-  startAnalysisTasks(tasks,"all",automatic,dataRef.current.length-eligible.length);
+  const plan=buildMarketScanPlan(dataRef.current,timeframes,Math.floor(Date.now()/1000));
+  startAnalysisTasks(plan.tasks,"all",automatic,plan.skippedMarkets);
  };
  useEffect(()=>{
   if(!autoScanEnabled)return;
