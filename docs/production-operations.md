@@ -7,7 +7,8 @@ Last verified: 2026-12-27 19:19 UTC. This is an operational snapshot, not a perf
 - The web app connects to Deriv's public WebSocket for live quotes and chart history. It does not place orders.
 - A separate Supabase Edge Function, `scheduled-market-scan`, runs from the database cron job `deriv-intelligence-automatic-scan` every 10 minutes (`*/10 * * * *`).
 - The worker resolves the configured market names against Deriv's live `active_symbols` catalogue. It does not fabricate symbol codes and skips ambiguous matches.
-- For each resolved market it requests five closed-candle timeframes (M1, M15, H1, H4, D1) and evaluates five technical strategies. With 20 markets this is up to 500 strategy/timeframe evaluations per scan.
+- For each resolved market it requests five closed-candle timeframes (M1, M15, H1, H4, D1) and evaluates five technical strategies. The worker requests up to 5,000 M1, 3,000 M15, 1,000 H1, 300 H4, and 1,000 D1 candles per market, subject to Deriv returning fewer bars. With 20 markets this is up to 500 strategy/timeframe evaluations per scan.
+- Candle retention is 365 days. The D1 request is the only configured history request extending beyond 60 days (20 such requests per scan), staying below Deriv's separate 30-requests/minute history bucket. See [Deriv API rate limits](https://developers.deriv.com/docs/limits/) and [ticks_history count behavior](https://developers.deriv.com/comparison/ticks-history/).
 - Results are persisted as `CANDIDATE_ONLY`. This is analysis output, not an executable trading signal and not a trade. No order is sent to Deriv.
 - The separate Python collector under `collector/` is a deployable prototype; it is not the same service as the scheduled Supabase worker and is not documented as running 24/7.
 
@@ -22,13 +23,13 @@ Last verified: 2026-12-27 19:19 UTC. This is an operational snapshot, not a perf
 
 ## Verified operational snapshot
 
-At 2026-12-27 19:19:06 UTC:
+At 2026-12-27 20:04 UTC (before the extended-history change is deployed):
 
 - Cron job was active with a 10-minute schedule.
 - 18 cron invocations were recorded from 16:20 through 19:10 UTC: 18 succeeded, 0 failed, 0 gaps longer than 15 minutes; the largest observed interval was 10 minutes. This is the observed period since the first recorded run, **not 18 runs over a full 24 hours**.
-- The database recorded 18 completed scans, 360 market-scan instances, 9,000 strategy/timeframe evaluations, 0 failed history requests, and 663 candidate rows.
+- The database had recorded 22 completed scans since the worker was introduced in this observation window. The latest scan at 20:00 UTC resolved 20/20 markets, completed 100 history requests, evaluated 500 strategy/timeframe combinations, and stored 20 candidate rows; all 100 history requests succeeded.
 - Average scan duration was approximately 38.38 seconds.
-- The latest scan covered 20/20 resolved markets, completed 100 history requests, evaluated 500 strategy/timeframe combinations, and stored 30 candidate rows.
+- The currently deployed Edge Function was version 4. The 19:40, 19:50, and 20:00 UTC post-version-4 scans all completed with 20/20 markets and zero failed history tasks.
 - All 663 rows had status `CANDIDATE_ONLY`. Candidate rows can be correlated or overlapping observations; they must not be described as 663 unique trades.
 - Vercel's latest production deployment for the verified `main` commit was `READY`; GitHub CI for that commit completed successfully. Vercel runtime error aggregation reported no runtime errors in the selected 24-hour window at the time of the check.
 - All four application tables above had RLS enabled. The Supabase health advisor returned no findings. The performance advisor reported four unused indexes on legacy `app_private` tables; these are informational and should not be dropped until their usage is assessed over a longer stable period.
