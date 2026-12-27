@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CandidateTable } from "../_components/candidate-table";
+import { MarketCatalogue } from "../_components/market-catalogue";
 import { formatUtc, loadWorkspaceSnapshot } from "../_lib/data";
 import { STRATEGY_REGISTRY } from "../../../src/domain/strategy/registry";
 
@@ -56,6 +57,16 @@ const pages: Record<string, { title: string; description: string; status: string
 
 export default async function WorkspaceSection({ params }: { params: Promise<{ section: string }> }) {
   const { section } = await params;
+  if (section === "markets") {
+    return <div>
+      <div className="workspace-page-heading"><div><span className="workspace-eyebrow">UNIVERS DERIV</span><h1>Marchés</h1>
+        <p>Catalogue réel des indices synthétiques disponibles. Recherche, familles et favoris.</p></div>
+        <span className="workspace-heading-meta">Catalogue officiel · lecture seule</span>
+      </div>
+      <MarketCatalogue />
+    </div>;
+  }
+
   if (section === "signals") {
     const snapshot = await loadWorkspaceSnapshot();
     return <div>
