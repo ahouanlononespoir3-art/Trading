@@ -31,7 +31,23 @@ Deno.serve(async (req: Request) => {
    const raw=Array.isArray(d.candles)?d.candles:[],c=raw.map((x:any)=>({epoch:Number(x.epoch),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close)})).filter((x:any)=>Number.isFinite(x.epoch)&&[x.open,x.high,x.low,x.close].every(Number.isFinite)&&x.close>0&&x.low>0&&x.high>=Math.max(x.open,x.close)&&x.low<=Math.min(x.open,x.close)&&x.epoch+seconds<=now+1);
    for(const x of c)candles.push({symbol:m.symbol,timeframe:tf,candle_at:new Date(x.epoch*1000).toISOString(),open:x.open,high:x.high,low:x.low,close:x.close});
    const tick=ticks.get(m.symbol);if(c.length>=100&&tick&&now-tick.epoch<=15&&tick.epoch<=now+2){const v=c.map((x:any)=>x.close),k=v.length-1,p=k-1,a=atr(c)[k];if(Number.isFinite(a)&&a>0&&Math.abs(tick.quote-v[k])<=a*.25){const e20=ema(v,20),e50=ema(v,50),rv=rsi(v),risk=a*1.5;
-    const add=(strategy:string,direction:string|null,why:string[])=>{if(!direction)return;const up=direction==="long";signals.push({scan_id:run.id,symbol:m.symbol,market_name:m.name,timeframe:tf,strategy,direction,entry:tick.quote,stop_loss:up?tick.quote-risk:tick.quote+risk,take_profit:up?tick.quote+risk:tick.quote-risk,candle_at:new Date(tick.epoch*1000).toISOString(),rationale:why,status:"CANDIDATE_ONLY"});};
+    const add=(strategy:string,direction:string|null,why:string[])=>{
+     if(!direction)return;
+     const up=direction==="long";
+     const structure=c.slice(Math.max(0,k-20),k);
+     if(structure.length<10)return;
+     const swingLow=Math.min(...structure.map((x:any)=>x.low));
+     const swingHigh=Math.max(...structure.map((x:any)=>x.high));
+     const stopLoss=up?Math.min(tick.quote-a*1.2,swingLow-a*.15):Math.max(tick.quote+a*1.2,swingHigh+a*.15);
+     const riskDistance=Math.abs(tick.quote-stopLoss);
+     if(!Number.isFinite(riskDistance)||riskDistance<a*1.2||riskDistance>a*3)return;
+     const structuralDistance=up?swingHigh-tick.quote:tick.quote-swingLow;
+     const referenceDistance=structuralDistance>0?structuralDistance:riskDistance*2;
+     const rewardDistance=Math.max(riskDistance*1.8,Math.min(riskDistance*3,referenceDistance));
+     const takeProfit=up?tick.quote+rewardDistance:tick.quote-rewardDistance;
+     if(stopLoss<=0||takeProfit<=0)return;
+     signals.push({scan_id:run.id,symbol:m.symbol,market_name:m.name,timeframe:tf,strategy,direction,entry:tick.quote,stop_loss:stopLoss,take_profit:takeProfit,candle_at:new Date(tick.epoch*1000).toISOString(),rationale:[...why,"SL derrière le swing récent avec marge ATR","TP structurel entre 1,8R et 3R"],status:"CANDIDATE_ONLY"});
+    };
     add("EMA Trend Pullback",e20[k]>e50[k]&&v[p]<=e20[p]&&v[k]>e20[k]&&c[k].low<=e20[k]?"long":e20[k]<e50[k]&&v[p]>=e20[p]&&v[k]<e20[k]&&c[k].high>=e20[k]?"short":null,["EMA20/50","Pullback EMA20"]);
     add("RSI Reversal",rv[k]<25&&v[k]>c[p].high?"long":rv[k]>75&&v[k]<c[p].low?"short":null,["RSI extreme et confirmation"]);
     const bands=(i:number,s:number)=>{const w=v.slice(i-19,i+1),mid=w.reduce((x,y)=>x+y,0)/20,sd=Math.sqrt(w.reduce((x,y)=>x+(y-mid)**2,0)/20);return mid+s*2*sd;};
