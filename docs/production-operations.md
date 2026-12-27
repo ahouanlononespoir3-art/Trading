@@ -1,6 +1,6 @@
 # Production operations — Deriv Intelligence
 
-Last verified: 2026-12-27 20:21 UTC. This is an operational snapshot, not a performance claim.
+Last verified: 2026-12-27 20:51 UTC. This is an operational snapshot, not a performance claim.
 
 ## Architecture
 
@@ -9,8 +9,8 @@ Last verified: 2026-12-27 20:21 UTC. This is an operational snapshot, not a perf
 - The worker resolves the configured market names against Deriv's live `active_symbols` catalogue. It does not fabricate symbol codes and skips ambiguous matches.
 - For each resolved market it requests five closed-candle timeframes (M1, M15, H1, H4, D1) and evaluates five technical strategies. The worker requests up to 5,000 M1, 3,000 M15, 1,000 H1, 300 H4, and 1,000 D1 candles per market, subject to Deriv returning fewer bars. With 20 markets this is up to 500 strategy/timeframe evaluations per scan.
 - Candle retention is 365 days. The D1 request is the only configured history request extending beyond 60 days (20 such requests per scan), staying below Deriv's separate 30-requests/minute history bucket. See [Deriv API rate limits](https://developers.deriv.com/docs/limits/) and [ticks_history count behavior](https://developers.deriv.com/comparison/ticks-history/).
-- A scan is marked partial when a market has a missing/stale live quote or a timeframe returns fewer than 100 usable closed candles. Failed task counts represent the affected strategy/timeframe evaluations (five strategies per affected market/timeframe), not just failed HTTP requests.
-- The Laboratory's new exploratory backtest flow on `main` reads up to 2,000 stored candles for the selected market/timeframe through the bounded `get_deriv_market_history` RPC, with the local Deriv chart as fallback. This frontend change is merged and CI-tested but is not yet in the live Vercel build; production still serves front-end commit `4114b415` until the next Vercel deployment. The test remains a 70/30 chronological sample test, not a cost-adjusted or repeatedly validated walk-forward study.
+- A scan is marked partial when a market has a missing/stale live quote, a timeframe returns fewer than 100 usable closed candles, or the usable closed-candle series contains malformed interior bars, gaps, duplicates, out-of-order timestamps, or stale history. Malformed leading/trailing boundary bars may be ignored only when the remaining valid segment is contiguous and fresh. Failed task counts represent the affected strategy/timeframe evaluations (five strategies per affected market/timeframe), not just failed HTTP requests.
+- The Laboratory's exploratory backtest reads up to 2,000 stored candles for the selected market/timeframe through the bounded `get_deriv_market_history` RPC, with the local Deriv chart as fallback. The Laboratory and general scan diagnostics are live in Vercel production commit `d4465e4`. The later boundary-candle diagnostic row is merged on `main` but is not yet in production because the newest Vercel deployment was rate-limited. The simulation remains a 70/30 chronological single-pass holdout, not a cost-adjusted or repeatedly validated walk-forward study.
 - Results are persisted as `CANDIDATE_ONLY`. This is analysis output, not an executable trading signal and not a trade. No order is sent to Deriv.
 - The separate Python collector under `collector/` is a deployable prototype; it is not the same service as the scheduled Supabase worker and is not documented as running 24/7.
 
@@ -25,19 +25,19 @@ Last verified: 2026-12-27 20:21 UTC. This is an operational snapshot, not a perf
 
 ## Verified operational snapshot
 
-At 2026-12-27 20:11 UTC (after the version-5 worker deployment):
+At 2026-12-27 20:51 UTC (after the version-8 worker deployment):
 
-- Cron job remained active on the 10-minute schedule. The 20:10 UTC invocation succeeded.
-- Edge Function `scheduled-market-scan` is version 5 and ACTIVE. The 20:10 scan completed in about 85 seconds: 20/20 markets, 100/100 history requests, 20/20 tick requests, 500 strategy/timeframe evaluations, 0 failed tasks, 0 unusable quotes, 0 insufficient-history series, and 13 candidate rows. The 20:20 scan also completed successfully in about 77 seconds: 20/20 markets, 500 evaluations, 0 failed tasks, and 10 candidate rows.
-- The latest scan's 13 candidates all had valid BUY/SELL level orientation and positive prices. Their displayed reward/risk ratios round to 1.8R–3.0R. This validates level construction only, not trade outcomes or profitability.
-- The candle table now contains 113,198 rows across all 20 markets and five timeframes, occupying approximately 31 MB. Observed total rows by timeframe: M1 39,978; M15 39,980; H1 19,980; H4 5,980; D1 7,280. Every one of the 100 market/timeframe series has at least 299 bars (M1 min 1,998; M15 1,999; H1 999; H4 299; D1 364), and a continuity audit found zero missing intervals in all five timeframes. Deriv may return fewer bars than requested.
-- The bounded public history RPC was applied and tested: `R_100/M1` returned 1,999 chronologically ordered rows, while an unsupported `M2` timeframe returned no rows. Its SQL clamps row limits to 1–5,000 and exposes only OHLC market data for one symbol/timeframe at a time.
-- The configured history requests are up to 5,000 M1, 3,000 M15, 1,000 H1, 300 H4, and 1,000 D1 candles per market, with a 365-day retention window.
-- Candidate rows remain `CANDIDATE_ONLY`; repeated observations and different strategies can overlap and must not be presented as unique executed trades.
-- GitHub CI for merged commits `541c2815` and `542566b4` succeeded, including Deno type-checking of the Edge Function, engine tests, collector tests, and the Next.js build. The latest documentation-only main run also succeeded.
-- Vercel production deployment for front-end commit `4114b415` remains `READY`. The later worker/docs commits did not change the frontend. PR #18 adds the server-history Laboratory UI, but Vercel's free daily deployment API quota returned HTTP 402 (`api-deployments-free-per-day`, retry after 24 hours); no paid upgrade or quota bypass was attempted. The new Supabase RPC is already live, and the UI change awaits a normal Vercel deployment after the quota resets. Vercel runtime error aggregation reported no errors in the last-hour check.
-- All four application tables above had RLS enabled. The two Supabase security warnings remain limited to the intentionally public, read-only dashboard RPCs. The performance advisor's four unused legacy indexes remain informational and should not be dropped without longer observation.
-
+- Cron job remains active on the 10-minute schedule. The 20:50 UTC invocation succeeded.
+- Edge Function `scheduled-market-scan` is version 8 and ACTIVE. Its 20:50 scan completed in 74.3 seconds: 20/20 markets, 100/100 history requests, 20/20 fresh tick requests, 500 strategy/timeframe evaluations, 0 failed tasks, 0 stale timeframes, 0 insufficient series, 0 invalid series, and 12 candidate rows.
+- The 20:50 scan ignored 20 malformed boundary series, all D1 (one per market), while retaining the remaining continuous and fresh D1 history. M1, M15, H1 and H4 had no invalid or insufficient series. This resolved the 100 failed D1 evaluations seen in the two preceding partial scans.
+- The 20:50 scan's 12 candidates all had valid BUY/SELL level orientation, positive entry/SL/TP values, and reward/risk ratios between 1.8R and 3.0R. This validates level construction only, not profitability.
+- Across the last six hours, 26 scans completed with an average duration of 44.2 seconds, covering 520 market scans and 13,000 strategy/timeframe evaluations with zero failed evaluations in those completed scans. Two earlier strict-history-validation scans were partial (200 failed evaluations combined); the version-8 scan completed cleanly.
+- The candle table covers all 20 markets across all five timeframes. Per-market stored history currently ranges from 2,038–2,039 M1 bars, 2,002 M15 bars, 999 H1 bars, 299 H4 bars, and 364 D1 bars. A continuity audit found no gaps in the stored valid series.
+- The bounded history RPC was verified for `R_100`: 2,000 M1, 2,000 M15, 999 H1, 299 H4, and 364 D1 rows, in chronological order. Unsupported timeframes return no rows; row limits remain clamped to 1–5,000.
+- Candidate rows remain `CANDIDATE_ONLY`; overlapping strategy observations are not unique executed trades.
+- GitHub CI succeeded for the merged scanner, history, UI diagnostics, and backtest changes, including Deno type-checking, engine/backtest tests, collector tests, and the Next.js build. Synthetic backtest tests now cover TP-first, SL-first, same-candle ambiguity, and expiry.
+- Vercel production deployment `dpl_BPnyxm8f4CowiKJZcMk55uHLBJP4` is `READY` and serves commit `d4465e4`, with the Laboratory and general scan diagnostics live at the production aliases. The newest main commit `c517f329` (which adds boundary-row diagnostics) has a Vercel failure status due to the free build/deployment rate limit. Preview deployments were disabled to conserve quota; no paid upgrade or quota bypass was attempted. Vercel runtime error aggregation reported no errors in the last-hour check.
+- Supabase security advisor reports three warnings for the intentionally public, read-only dashboard/history RPCs. The critical-issues check returned no issues. The four unused legacy indexes remain informational and should not be dropped without longer observation.
 ## Strategy validation status
 
 The extended collector has materially widened the history, but the sample is still uneven: the latest database snapshot contains about 2,000 bars per market for M1 and M15, 1,000 for H1, 300 for H4, and 364 for D1. That is enough to begin repeatable research runs, but not enough to declare strategies validated. An exploratory M1 outcome check is not a formal backtest: observations can overlap, execution costs and latency are not modelled, and higher-timeframe candidates need more forward outcomes. Do not publish a win rate or claim profitability from these data.
@@ -58,7 +58,7 @@ The deployed Edge Function source is tracked in `supabase/functions/scheduled-ma
 
 1. Confirm the cron job remains active and inspect `cron.job_run_details` for the last 24 hours. Compare cron invocations with `public.deriv_scan_runs`; they are separate records.
 2. Check the latest scan's status, markets scanned, failed tasks, candidate count, and duration.
-3. Check Supabase security, performance, and health issues. Treat the two public read-RPC warnings as intentional only while their definitions and grants remain as documented above.
+3. Check Supabase security, performance, and health issues. Treat the three public read-RPC warnings as intentional only while their definitions and grants remain as documented above.
 4. Check the Vercel production deployment and runtime errors for the same time window.
 5. Keep all API keys, service-role keys, Vault secrets, and worker secrets outside Git and logs.
 
