@@ -11,6 +11,7 @@ test("registry contains exactly the implemented strategy identifiers", () => {
 test("all current strategies remain research-only without independent validation claims", () => {
   for (const definition of STRATEGY_REGISTRY) {
     assert.equal(definition.maturity, "RESEARCH");
+    assert.equal(definition.evidence, "PARTIALLY_TESTED");
     assert.notEqual(definition.evidence, "INDEPENDENTLY_VALIDATED");
     assert.equal(definition.minimumClosedCandles, 100);
   }
