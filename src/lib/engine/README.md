@@ -4,8 +4,9 @@ Ce dossier contient un premier noyau TypeScript déterministe. Il ne passe aucun
 
 ## Inclus
 - Indicateurs EMA, RSI, ATR, Bollinger et Donchian.
-- Cinq détecteurs de configurations techniques indépendants.
+- Cinq détecteurs de configurations techniques indépendants, évalués sur M1, M15, H1, H4 et D1.
 - Contrôles stricts de l'historique complet reçu : timestamps entiers, OHLC positifs et cohérents, chronologie, trous de données, fraîcheur des ticks et déviation du prix. Les lignes invalides ne sont pas silencieusement filtrées.
+- Les résultats conservent leur unité de temps, et l'identifiant d'un candidat distingue les mêmes stratégies évaluées sur plusieurs unités.
 - Calcul de niveaux théoriques avec un seul Stop Loss basé sur 1,5 ATR et un seul Take Profit à 1R. La validité couvre les deux bougies complètes qui suivent la bougie d'entrée, plutôt qu'une durée raccourcie par l'heure exacte du tick.
 - Agrégation collective bloquée tant que des métriques hors échantillon récentes et suffisamment échantillonnées ne sont pas fournies; au moins deux stratégies indépendantes doivent être alignées, et les candidats expirés ou aux niveaux incohérents sont rejetés.
 - Résolution prudente des positions simulées : TP touché, SL touché, encore ouverte, expirée ou ambiguë. Les bougies d'entrée, les trous de données et les bougies traversant l'expiration sont traités sans supposer un ordre intrabougie.
