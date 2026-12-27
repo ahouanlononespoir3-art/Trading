@@ -1,6 +1,6 @@
 # Production operations — Deriv Intelligence
 
-Last verified: 2026-12-27 20:04 UTC. This is an operational snapshot, not a performance claim.
+Last verified: 2026-12-27 20:11 UTC. This is an operational snapshot, not a performance claim.
 
 ## Architecture
 
@@ -24,19 +24,21 @@ Last verified: 2026-12-27 20:04 UTC. This is an operational snapshot, not a perf
 
 ## Verified operational snapshot
 
-At 2026-12-27 20:04 UTC (before the extended-history change is deployed):
+At 2026-12-27 20:11 UTC (after the version-5 worker deployment):
 
-- Cron job was active with a 10-minute schedule.
-- The 19:40, 19:50, and 20:00 UTC cron invocations all succeeded, with the expected 10-minute interval.
-- The latest scan at 20:00 UTC resolved 20/20 markets, completed 100 history requests, evaluated 500 strategy/timeframe combinations, and stored 20 candidate rows; all 100 history requests succeeded.
-- The currently deployed Edge Function was version 4. The 19:40, 19:50, and 20:00 UTC post-version-4 scans all completed with 20/20 markets and zero failed history tasks.
-- Candidate rows remain `CANDIDATE_ONLY`; repeated observations may overlap and must not be presented as unique executed trades.
-- Vercel production deployment for commit `4114b415` is `READY`; the build passed all 50 engine tests and the Next.js production build. GitHub CI for the commit completed successfully. Vercel reported no runtime errors in the last-hour check.
-- All four application tables above had RLS enabled. The Supabase health advisor returned no findings. The performance advisor reported four unused indexes on legacy `app_private` tables; these are informational and should not be dropped until their usage is assessed over a longer stable period.
+- Cron job remained active on the 10-minute schedule. The 20:10 UTC invocation succeeded.
+- Edge Function `scheduled-market-scan` is version 5 and ACTIVE. The 20:10 scan completed in about 85 seconds: 20/20 markets, 100/100 history requests, 20/20 tick requests, 500 strategy/timeframe evaluations, 0 failed tasks, 0 unusable quotes, 0 insufficient-history series, and 13 candidate rows.
+- The latest scan's 13 candidates all had valid BUY/SELL level orientation and positive prices. Their displayed reward/risk ratios round to 1.8R–3.0R. This validates level construction only, not trade outcomes or profitability.
+- The candle table now contains 113,198 rows across all 20 markets and five timeframes, occupying approximately 31 MB. Observed total rows by timeframe: M1 39,978; M15 39,980; H1 19,980; H4 5,980; D1 7,280. Deriv may return fewer bars than requested.
+- The configured history requests are up to 5,000 M1, 3,000 M15, 1,000 H1, 300 H4, and 1,000 D1 candles per market, with a 365-day retention window.
+- Candidate rows remain `CANDIDATE_ONLY`; repeated observations and different strategies can overlap and must not be presented as unique executed trades.
+- GitHub CI for merged commit `541c2815` succeeded, including Deno type-checking of the Edge Function, engine tests, collector tests, and the Next.js build.
+- Vercel production deployment for the unchanged front-end commit `4114b415` remains `READY`. PR #16 changed the worker, CI and documentation, not front-end source; the worker was deployed separately to Supabase. Vercel runtime error aggregation reported no errors in the last-hour check.
+- All four application tables above had RLS enabled. The two Supabase security warnings remain limited to the intentionally public, read-only dashboard RPCs. The performance advisor's four unused legacy indexes remain informational and should not be dropped without longer observation.
 
 ## Strategy validation status
 
-The stored candle history is still too recent and uneven for a robust multi-timeframe validation. An exploratory 12-future-bar check on M1 observations found some matured outcomes, but it is not a formal backtest: the sample spans only a short operating window, observations can overlap, no spread/fees/slippage/latency are modelled, and higher-timeframe candidates do not yet have sufficient forward bars. Do not publish a win rate or claim profitability from this sample.
+The extended collector has materially widened the history, but the sample is still uneven: the latest database snapshot contains about 2,000 bars per market for M1 and M15, 1,000 for H1, 300 for H4, and 364 for D1. That is enough to begin repeatable research runs, but not enough to declare strategies validated. An exploratory M1 outcome check is not a formal backtest: observations can overlap, execution costs and latency are not modelled, and higher-timeframe candidates need more forward outcomes. Do not publish a win rate or claim profitability from these data.
 
 Before treating any strategy as validated, implement a repeatable walk-forward evaluation with:
 - strictly chronological train/validation/test partitions and no look-ahead;
