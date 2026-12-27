@@ -28,15 +28,46 @@ export function candidateValidUntil(createdAt: number, timeframeSeconds: number)
   return nextCandleStart + timeframeSeconds * 2;
 }
 
+/**
+ * Structure-aware risk model. SL is placed beyond the recent swing with an ATR
+ * safety buffer and a volatility floor. TP targets the opposing recent swing,
+ * constrained to a 1.8R–3R envelope. A setup with an excessively wide structural
+ * stop is rejected instead of silently widening risk.
+ */
+export function calculateRiskLevels(
+  candles: MarketSnapshot["candles"],
+  entry: number,
+  direction: "BUY" | "SELL",
+  atrValue: number,
+): { stopLoss: number; takeProfit: number; riskDistance: number } | null {
+  if (!Array.isArray(candles) || candles.length < 12 ||
+      ![entry, atrValue].every(Number.isFinite) || entry <= 0 || atrValue <= 0) return null;
+  const structure = candles.slice(-21, -1);
+  if (structure.length < 10) return null;
+  const swingLow = Math.min(...structure.map(c => c.low));
+  const swingHigh = Math.max(...structure.map(c => c.high));
+  const stopLoss = direction === "BUY"
+    ? Math.min(entry - atrValue * 1.2, swingLow - atrValue * 0.15)
+    : Math.max(entry + atrValue * 1.2, swingHigh + atrValue * 0.15);
+  const riskDistance = Math.abs(entry - stopLoss);
+  if (!Number.isFinite(riskDistance) || riskDistance < atrValue * 1.2 || riskDistance > atrValue * 3) return null;
+  const structuralDistance = direction === "BUY" ? swingHigh - entry : entry - swingLow;
+  const referenceDistance = structuralDistance > 0 ? structuralDistance : riskDistance * 2;
+  const rewardDistance = Math.max(riskDistance * 1.8, Math.min(riskDistance * 3, referenceDistance));
+  const takeProfit = direction === "BUY" ? entry + rewardDistance : entry - rewardDistance;
+  if (![stopLoss, takeProfit].every(Number.isFinite) || stopLoss <= 0 || takeProfit <= 0) return null;
+  return { stopLoss, takeProfit, riskDistance };
+}
+
 function buildCandidate(snapshot: MarketSnapshot, strategyId: StrategyId, direction: "BUY" | "SELL", atrValue: number, rationale: string[]): CandidateSignal | null {
   const last = snapshot.candles.at(-1);
   if (!last || !Number.isFinite(atrValue) || atrValue <= 0) return null;
   const entry = snapshot.currentPrice;
   // Reject a quote that has already travelled materially away from the setup candle close.
   if (Math.abs(snapshot.currentPrice - last.close) > atrValue * 0.25) return null;
-  const riskDistance = atrValue * 1.5;
-  const stopLoss = direction === "BUY" ? entry - riskDistance : entry + riskDistance;
-  const takeProfit = direction === "BUY" ? entry + riskDistance : entry - riskDistance;
+  const levels = calculateRiskLevels(snapshot.candles, entry, direction, atrValue);
+  if (!levels) return null;
+  const { stopLoss, takeProfit, riskDistance } = levels;
   const createdAt = snapshot.lastTickEpoch;
   const validUntil = candidateValidUntil(createdAt, snapshot.timeframeSeconds);
   if (![entry, stopLoss, takeProfit, riskDistance, createdAt, validUntil].every(Number.isFinite) ||
@@ -46,7 +77,8 @@ function buildCandidate(snapshot: MarketSnapshot, strategyId: StrategyId, direct
     symbol: snapshot.symbol, displayName: snapshot.displayName, strategyId, direction,
     entry, stopLoss, takeProfit, riskDistance, createdAt,
     validUntil,
-    timeframeSeconds: snapshot.timeframeSeconds, rationale,
+    timeframeSeconds: snapshot.timeframeSeconds,
+    rationale: [...rationale, "SL derrière le swing récent avec marge ATR.", "TP basé sur la structure, cible entre 1,8R et 3R."],
     status: "CANDIDATE_ONLY", validation: "NOT_BACKTESTED",
   };
 }
