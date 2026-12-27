@@ -23,7 +23,7 @@ Deno.serve(async (req: Request) => {
   const cat=await ask({active_symbols:"brief"}),list=Array.isArray(cat.active_symbols)?cat.active_symbols:[];
   const resolved=markets.map(m=>{const a=list.filter((s:any)=>m.aliases.some(x=>norm(x)===norm(String(s.underlying_symbol_name||s.display_name||"")))).map((s:any)=>String(s.underlying_symbol||s.symbol||"")).filter(Boolean);const u=[...new Set(a)];return u.length===1?{name:m.name,symbol:u[0]}:null;}).filter(Boolean) as any[];
   const ticks=new Map<string,any>();let tickOk=0,tickBad=0;const tickMissing=new Set<string>();
-  const candles:any[]=[],signals:any[]=[];let good=0,bad=0;const historyFailed=new Set<string>(),historyShort=new Set<string>(),historyInvalid=new Set<string>();const histories=new Map<string,any[]>();
+  const candles:any[]=[],signals:any[]=[];let good=0,bad=0;const historyFailed=new Set<string>(),historyShort=new Set<string>(),historyInvalid=new Set<string>(),tickStaleFrames=new Set<string>();const histories=new Map<string,any[]>();
   const ema=(v:number[],p:number)=>{const o=Array(v.length).fill(NaN);if(v.length<p)return o;let x=v.slice(0,p).reduce((a,b)=>a+b,0)/p;o[p-1]=x;for(let i=p;i<v.length;i++)x=o[i]=v[i]*2/(p+1)+x*(1-2/(p+1));return o;};
   const rsi=(v:number[])=>{const o=Array(v.length).fill(NaN);if(v.length<15)return o;let g=0,l=0;for(let i=1;i<=14;i++){const d=v[i]-v[i-1];g+=Math.max(0,d);l+=Math.max(0,-d);}let ag=g/14,al=l/14;o[14]=al===0?(ag===0?50:100):100-100/(1+ag/al);for(let i=15;i<v.length;i++){const d=v[i]-v[i-1];ag=(ag*13+Math.max(0,d))/14;al=(al*13+Math.max(0,-d))/14;o[i]=al===0?(ag===0?50:100):100-100/(1+ag/al);}return o;};
   const atr=(c:any[])=>{const tr=c.map((x:any,i:number)=>i?Math.max(x.high-x.low,Math.abs(x.high-c[i-1].close),Math.abs(x.low-c[i-1].close)):x.high-x.low);const o=Array(c.length).fill(NaN);if(c.length<14)return o;let a=tr.slice(0,14).reduce((x:number,y:number)=>x+y,0)/14;o[13]=a;for(let i=14;i<c.length;i++)o[i]=a=(a*13+tr[i])/14;return o;};
@@ -63,7 +63,7 @@ Deno.serve(async (req: Request) => {
     const c=histories.get(m.symbol+":"+tf)||[];
     if(c.length<100||historyShort.has(m.symbol+":"+tf)||historyInvalid.has(m.symbol+":"+tf))continue;
     const evaluationNow=Math.floor(Date.now()/1000);
-    if(!tick||evaluationNow-tick.epoch>15||tick.epoch>evaluationNow+2){tickMissing.add(m.symbol);continue;}
+    if(!tick||evaluationNow-tick.epoch>15||tick.epoch>evaluationNow+2){tickStaleFrames.add(m.symbol+":"+tf);continue;}
     const v=c.map((x:any)=>x.close),k=v.length-1,p=k-1,a=atr(c)[k];
     if(!Number.isFinite(a)||a<=0||Math.abs(tick.quote-v[k])>a*.25)continue;
     const e20=ema(v,20),e50=ema(v,50),rv=rsi(v);
@@ -95,11 +95,10 @@ Deno.serve(async (req: Request) => {
   }
   for(let i=0;i<candles.length;i+=200)await rest("deriv_market_candles?on_conflict=symbol,timeframe,candle_at",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify(candles.slice(i,i+200))});
   for(let i=0;i<signals.length;i+=100)await rest("deriv_strategy_candidates?on_conflict=scan_id,symbol,timeframe,strategy,candle_at",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify(signals.slice(i,i+100))});
-  const finalNow=Math.floor(Date.now()/1000);
-  const tickUnusable=new Set(resolved.filter(m=>tickMissing.has(m.symbol)||!ticks.get(m.symbol)||finalNow-ticks.get(m.symbol).epoch>15||ticks.get(m.symbol).epoch>finalNow+2).map(m=>m.symbol));
-  const tasksTotal=resolved.length*25,tasksFailed=resolved.reduce((total,m)=>total+frames.filter(([tf])=>tickUnusable.has(m.symbol)||historyFailed.has(m.symbol+":"+tf)||historyShort.has(m.symbol+":"+tf)||historyInvalid.has(m.symbol+":"+tf)).length*5,0),0);
+  const tickUnusable=new Set(resolved.filter(m=>tickMissing.has(m.symbol)||!ticks.get(m.symbol)).map(m=>m.symbol));
+  const tasksTotal=resolved.length*25,tasksFailed=resolved.reduce((total,m)=>total+frames.filter(([tf])=>tickUnusable.has(m.symbol)||tickStaleFrames.has(m.symbol+":"+tf)||historyFailed.has(m.symbol+":"+tf)||historyShort.has(m.symbol+":"+tf)||historyInvalid.has(m.symbol+":"+tf)).length*5,0),0);
   const status=resolved.length===0||tasksFailed>=tasksTotal?"failed":tasksFailed?"partial":"completed";
-  await rest("deriv_scan_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status,completed_at:new Date().toISOString(),markets_scanned:resolved.length,tasks_total:tasksTotal,tasks_failed:tasksFailed,candidates_saved:signals.length,metadata:{markets_resolved:resolved.length,markets_skipped:markets.length-resolved.length,history_requests_ok:good,history_requests_failed:bad,tick_requests_ok:tickOk,tick_requests_failed:tickBad,tick_unusable:tickUnusable.size,history_series_insufficient:historyShort.size,history_series_invalid:historyInvalid.size,history_candles_requested:{M1:5000,M15:3000,H1:1000,H4:300,D1:1000},history_retention_days:365,timeframes:frames.map(x=>x[0]),strategies:5,candidate_only:true}})});
+  await rest("deriv_scan_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status,completed_at:new Date().toISOString(),markets_scanned:resolved.length,tasks_total:tasksTotal,tasks_failed:tasksFailed,candidates_saved:signals.length,metadata:{markets_resolved:resolved.length,markets_skipped:markets.length-resolved.length,history_requests_ok:good,history_requests_failed:bad,tick_requests_ok:tickOk,tick_requests_failed:tickBad,tick_unusable:tickUnusable.size,tick_stale_timeframes:tickStaleFrames.size,history_series_insufficient:historyShort.size,history_series_invalid:historyInvalid.size,history_candles_requested:{M1:5000,M15:3000,H1:1000,H4:300,D1:1000},history_retention_days:365,timeframes:frames.map(x=>x[0]),strategies:5,candidate_only:true}})});
   await rest("deriv_market_candles?candle_at=lt."+encodeURIComponent(new Date(Date.now()-365*86400000).toISOString()),{method:"DELETE"});
   await rest("deriv_scan_runs?started_at=lt."+encodeURIComponent(new Date(Date.now()-30*86400000).toISOString()),{method:"DELETE"});
   return Response.json({status,scan_id:run.id,markets_resolved:resolved.length,markets_skipped:markets.length-resolved.length,history_requests_ok:good,history_requests_failed:bad,evaluations:resolved.length*25,candidates:signals.length});
