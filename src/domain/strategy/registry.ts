@@ -1,5 +1,5 @@
 import type { TimeframeCode } from "../market-data/types";
-import { STRATEGY_IDS, type StrategyId, type StrategyMaturity } from "./types";
+import { STRATEGY_IDS, type StrategyEvidenceStatus, type StrategyId, type StrategyMaturity } from "./types";
 
 export type StrategyDefinition = {
   id: StrategyId;
@@ -7,7 +7,7 @@ export type StrategyDefinition = {
   name: string;
   summary: string;
   maturity: StrategyMaturity;
-  evidence: "NOT_TESTED" | "TECHNICALLY_TESTED" | "FORWARD_TRACKING" | "INDEPENDENTLY_VALIDATED";
+  evidence: StrategyEvidenceStatus;
   enabled: boolean;
   supportedTimeframes: readonly TimeframeCode[];
   minimumClosedCandles: number;
