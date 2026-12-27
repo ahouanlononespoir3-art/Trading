@@ -42,7 +42,7 @@ function buildCandidate(snapshot: MarketSnapshot, strategyId: StrategyId, direct
   if (![entry, stopLoss, takeProfit, riskDistance, createdAt, validUntil].every(Number.isFinite) ||
       entry <= 0 || stopLoss <= 0 || takeProfit <= 0 || validUntil <= createdAt) return null;
   return {
-    id: [snapshot.symbol, strategyId, direction, createdAt].join(":"),
+    id: [snapshot.symbol, strategyId, direction, snapshot.timeframeSeconds, createdAt].join(":"),
     symbol: snapshot.symbol, displayName: snapshot.displayName, strategyId, direction,
     entry, stopLoss, takeProfit, riskDistance, createdAt,
     validUntil,
