@@ -15,6 +15,19 @@ function reject(strategyId: StrategyId, reason: string): StrategyEvaluation {
   return { strategyId, label: labels[strategyId], candidate: null, reason };
 }
 
+/**
+ * Keep a candidate valid for the next two complete candles after its entry candle.
+ * Adding two intervals directly to an intra-candle tick would otherwise shorten
+ * the effective lifetime by almost one full candle.
+ */
+export function candidateValidUntil(createdAt: number, timeframeSeconds: number): number {
+  if (!Number.isSafeInteger(createdAt) || !Number.isSafeInteger(timeframeSeconds) || timeframeSeconds <= 0) {
+    return Number.NaN;
+  }
+  const nextCandleStart = (Math.floor(createdAt / timeframeSeconds) + 1) * timeframeSeconds;
+  return nextCandleStart + timeframeSeconds * 2;
+}
+
 function buildCandidate(snapshot: MarketSnapshot, strategyId: StrategyId, direction: "BUY" | "SELL", atrValue: number, rationale: string[]): CandidateSignal | null {
   const last = snapshot.candles.at(-1);
   if (!last || !Number.isFinite(atrValue) || atrValue <= 0) return null;
@@ -25,11 +38,14 @@ function buildCandidate(snapshot: MarketSnapshot, strategyId: StrategyId, direct
   const stopLoss = direction === "BUY" ? entry - riskDistance : entry + riskDistance;
   const takeProfit = direction === "BUY" ? entry + riskDistance : entry - riskDistance;
   const createdAt = snapshot.lastTickEpoch;
+  const validUntil = candidateValidUntil(createdAt, snapshot.timeframeSeconds);
+  if (![entry, stopLoss, takeProfit, riskDistance, createdAt, validUntil].every(Number.isFinite) ||
+      entry <= 0 || stopLoss <= 0 || takeProfit <= 0 || validUntil <= createdAt) return null;
   return {
     id: [snapshot.symbol, strategyId, direction, createdAt].join(":"),
     symbol: snapshot.symbol, displayName: snapshot.displayName, strategyId, direction,
     entry, stopLoss, takeProfit, riskDistance, createdAt,
-    validUntil: createdAt + snapshot.timeframeSeconds * 2,
+    validUntil,
     timeframeSeconds: snapshot.timeframeSeconds, rationale,
     status: "CANDIDATE_ONLY", validation: "NOT_BACKTESTED",
   };
@@ -38,20 +54,43 @@ function buildCandidate(snapshot: MarketSnapshot, strategyId: StrategyId, direct
 export function evaluateStrategies(snapshot: MarketSnapshot, now = Math.floor(Date.now() / 1000)): StrategyEvaluation[] {
   const { timeframeSeconds, lastTickEpoch, currentPrice } = snapshot;
   const base: StrategyId[] = ["ema-pullback", "rsi-reversal", "bollinger-reentry", "donchian-breakout", "momentum-expansion"];
-  if (!snapshot.symbol || !Number.isFinite(currentPrice) || currentPrice <= 0) return base.map(id => reject(id, "Cours invalide."));
-  if (!Number.isFinite(timeframeSeconds) || timeframeSeconds < 1) return base.map(id => reject(id, "Unité de temps invalide."));
-  if (!Number.isFinite(snapshot.receivedAt) || snapshot.receivedAt > now + 2 || now - snapshot.receivedAt > 30) return base.map(id => reject(id, "Réception de l’historique trop ancienne ou horodatage incohérent."));
-  if (now - lastTickEpoch > MAX_TICK_AGE_SECONDS || now < lastTickEpoch - 2) return base.map(id => reject(id, "Flux de ticks périmé ou horodatage incohérent."));
-  if (snapshot.candles.some(c => Number.isFinite(c.epoch) && c.epoch > now + 1)) return base.map(id => reject(id, "Bougie horodatée dans le futur."));
-  const validCandles = snapshot.candles.filter(c => Number.isFinite(c.epoch) && c.epoch + timeframeSeconds <= now + 1);
-  if (validCandles.length < MIN_CANDLES) return base.map(id => reject(id, `Bougies clôturées insuffisantes : ${validCandles.length}/${MIN_CANDLES}.`));
-  for (let i = 0; i < validCandles.length; i++) {
-    const c = validCandles[i];
-    if (![c.open,c.high,c.low,c.close,c.epoch].every(Number.isFinite) || c.open <= 0 || c.close <= 0 || c.high < Math.max(c.open,c.close,c.low) || c.low > Math.min(c.open,c.close,c.high)) {
+  if (!snapshot.symbol || typeof snapshot.displayName !== "string" || !Number.isFinite(currentPrice) || currentPrice <= 0) {
+    return base.map(id => reject(id, "Cours ou marché invalide."));
+  }
+  if (!Number.isSafeInteger(timeframeSeconds) || timeframeSeconds < 1) {
+    return base.map(id => reject(id, "Unité de temps invalide."));
+  }
+  if (!Number.isSafeInteger(lastTickEpoch) || lastTickEpoch <= 0 || !Number.isFinite(now) ||
+      now - lastTickEpoch > MAX_TICK_AGE_SECONDS || now < lastTickEpoch - 2) {
+    return base.map(id => reject(id, "Flux de ticks périmé ou horodatage incohérent."));
+  }
+  if (!Number.isFinite(snapshot.receivedAt) || snapshot.receivedAt > now + 2 || now - snapshot.receivedAt > 30) {
+    return base.map(id => reject(id, "Réception de l’historique trop ancienne ou horodatage incohérent."));
+  }
+  if (!Array.isArray(snapshot.candles)) return base.map(id => reject(id, "Historique OHLC indisponible."));
+
+  // Validate the entire received series before excluding the still-open candle.
+  // Silently filtering malformed rows could hide a broken feed or duplicate timestamps.
+  for (let i = 0; i < snapshot.candles.length; i++) {
+    const c = snapshot.candles[i];
+    if (!Number.isSafeInteger(c.epoch) || c.epoch <= 0 ||
+        ![c.open, c.high, c.low, c.close].every(Number.isFinite) ||
+        c.open <= 0 || c.close <= 0 || c.low <= 0 ||
+        c.high < Math.max(c.open, c.close, c.low) || c.low > Math.min(c.open, c.close, c.high)) {
       return base.map(id => reject(id, "Historique OHLC invalide."));
     }
-    if (i && c.epoch <= validCandles[i - 1].epoch) return base.map(id => reject(id, "Horodatages OHLC non croissants."));
-    if (i && c.epoch - validCandles[i - 1].epoch > timeframeSeconds * 2) return base.map(id => reject(id, "Trou détecté dans la série de bougies."));
+    if (c.epoch > now + 1) return base.map(id => reject(id, "Bougie horodatée dans le futur."));
+    if (i && c.epoch <= snapshot.candles[i - 1].epoch) {
+      return base.map(id => reject(id, "Horodatages OHLC non croissants."));
+    }
+    if (i && c.epoch - snapshot.candles[i - 1].epoch > timeframeSeconds * 2) {
+      return base.map(id => reject(id, "Trou détecté dans la série de bougies."));
+    }
+  }
+
+  const validCandles = snapshot.candles.filter(c => c.epoch + timeframeSeconds <= now + 1);
+  if (validCandles.length < MIN_CANDLES) {
+    return base.map(id => reject(id, `Bougies clôturées insuffisantes : ${validCandles.length}/${MIN_CANDLES}.`));
   }
   const candles = validCandles;
   const closes = candles.map(c => c.close), last = candles.length - 1, prev = last - 1;
@@ -61,7 +100,7 @@ export function evaluateStrategies(snapshot: MarketSnapshot, now = Math.floor(Da
   const add = (id: StrategyId, direction: "BUY" | "SELL" | null, why: string[]) => {
     if (!direction) { output.push(reject(id, "Conditions d’entrée non réunies.")); return; }
     const candidate = buildCandidate(snapshot, id, direction, a, why);
-    output.push(candidate ? { strategyId:id, label:labels[id], candidate, reason:"Configuration détectée — candidate non validée." } : reject(id, "Le prix a déjà trop dévié de l’entrée théorique."));
+    output.push(candidate ? { strategyId:id, label:labels[id], candidate, reason:"Configuration détectée — candidate non validée." } : reject(id, "Le prix a déjà trop dévié de l’entrée théorique ou les niveaux sont invalides."));
   };
 
   const e20 = ema(closes,20), e50 = ema(closes,50);
