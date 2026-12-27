@@ -19,8 +19,8 @@ Last verified: 2026-12-27 20:11 UTC. This is an operational snapshot, not a perf
 - The Edge Function validates that value through `public.verify_deriv_worker_secret`. The secret itself must never be committed or copied into documentation.
 - `claim_deriv_scan` and `verify_deriv_worker_secret` are executable only by `service_role`.
 - Row-level security is enabled on the four application tables: `deriv_scan_runs`, `deriv_market_candles`, `deriv_strategy_candidates`, and `deriv_worker_state`. Their table policies grant write access to `service_role`.
-- The public read API consists of `get_latest_deriv_scan()` and `get_latest_deriv_candidates(row_limit)`. Both are `SECURITY DEFINER` with an empty search path; the candidate RPC clamps the result limit to 1–200 and reads only the latest scan. They are intentionally executable by `anon` and `authenticated` for the public dashboard.
-- Supabase's security advisor therefore reports two warnings for public execution of these two read-only `SECURITY DEFINER` RPCs. Do not remove public execution without first replacing the dashboard's read path. The worker-control RPCs are not public.
+- The public read API consists of `get_latest_deriv_scan()`, `get_latest_deriv_candidates(row_limit)`, and `get_deriv_market_history(market_symbol, market_timeframe, row_limit)`. These are read-only `SECURITY DEFINER` functions with an empty search path. Candidate reads are clamped to 1–200 rows and limited to the latest scan. Market history is restricted to one syntactically valid symbol, five allowed timeframes, and 1–5,000 rows, returned oldest first. These RPCs are intentionally executable by `anon` and `authenticated` for the public dashboard and research laboratory.
+- Supabase's security advisor therefore reports three warnings for public execution of these three read-only `SECURITY DEFINER` RPCs. Do not remove public execution without first replacing the dashboard's read paths. The worker-control RPCs are not public.
 
 ## Verified operational snapshot
 
@@ -50,7 +50,7 @@ Before treating any strategy as validated, implement a repeatable walk-forward e
 
 ## Deployment and migration caveat
 
-The deployed Edge Function source is tracked in `supabase/functions/scheduled-market-scan/index.ts`. However, the live Supabase project currently reports 10 applied migrations while the repository does not yet contain a complete `supabase/migrations/` history. One applied migration hardens the `SECURITY DEFINER` search paths, but the full database schema and historical migration sequence are not yet reproducible from Git alone. Do not reset or bootstrap the live project from this repository until the missing migration history has been reconstructed and reviewed.
+The deployed Edge Function source is tracked in `supabase/functions/scheduled-market-scan/index.ts`. The new bounded market-history RPC is tracked by `supabase/migrations/20261227202000_add_public_market_history_rpc.sql` and was applied incrementally to the live project. However, the live Supabase project reports 10 applied migrations while the repository still does not contain the complete historical `supabase/migrations/` sequence. The full database schema is therefore not yet reproducible from Git alone. Do not reset or bootstrap the live project from this repository until the missing migration history has been reconstructed and reviewed.
 
 ## Routine checks
 
