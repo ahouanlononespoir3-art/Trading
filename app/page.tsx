@@ -82,7 +82,7 @@ export default function Home(){
    const tick=normalizeDerivTick(d.tick);if(!tick)return;
    const {symbol,quote,epoch}=tick;
    setData(old=>old.map(m=>{
-    if(m.symbol!==symbol||(m.epoch!==undefined&&epoch<m.epoch))return m;
+    if(m.symbol!==symbol||(m.epoch!==undefined&&epoch<=m.epoch))return m;
     const candles=mergeLiveTickIntoCandles(m.candles||[],tick,60,60);
     return {...m,price:quote,epoch,history:[...(m.history||[]),quote].slice(-80),candles,tickCount:(m.tickCount||0)+1,state:"live"};
    }));
