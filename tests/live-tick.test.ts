@@ -63,3 +63,19 @@ test("returns the original series for invalid timeframe or tick data", () => {
   assert.equal(mergeLiveTickIntoCandles(initial, { symbol: "R_100", epoch: 120, quote: 101 }, 0), initial);
   assert.equal(mergeLiveTickIntoCandles(initial, { symbol: "R_100", epoch: 120, quote: Number.NaN }, 60), initial);
 });
+
+test("ignores an older tick even when it belongs to the current candle bucket", () => {
+  const initial = [candle(1_700_000_040, 100, 105, 98, 104)];
+  const result = mergeLiveTickIntoCandles(initial, {
+    symbol: "R_100", epoch: 1_700_000_075, quote: 97,
+  }, 60, 5_000, 1_700_000_080);
+  assert.equal(result, initial);
+});
+
+test("accepts a newer tick in the same candle bucket", () => {
+  const initial = [candle(1_700_000_040, 100, 102, 98, 101)];
+  const result = mergeLiveTickIntoCandles(initial, {
+    symbol: "R_100", epoch: 1_700_000_081, quote: 103,
+  }, 60, 5_000, 1_700_000_080);
+  assert.deepEqual(result[0], candle(1_700_000_040, 100, 103, 98, 103));
+});
