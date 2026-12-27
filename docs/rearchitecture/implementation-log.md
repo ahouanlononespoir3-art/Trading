@@ -53,3 +53,31 @@ Le succès d'un commit précédent ne valide pas automatiquement la tête actuel
 ### Garde-fous
 
 La production reste sur son déploiement précédent. Ne pas fusionner ce PR ou lancer un déploiement de production simplement parce que le premier lot de contrats est prêt. Continuer la refonte par lots vérifiables, préserver les données existantes et basculer seulement après validation de bout en bout.
+
+
+## 2026-12-27 — Interface parallèle et catalogue dynamique
+
+- Nouvelle interface responsive ajoutée sous /workspace, sans remplacer la page de production.
+- Shell desktop/mobile avec navigation par domaine.
+- Dashboard serveur branché en lecture seule sur les RPC publiques Supabase : état du dernier scan et candidats récents.
+- Tableau des candidats avec marché, unité, stratégie, direction, entrée, stop, cible et heure UTC.
+- Catalogue d'indices synthétiques Deriv construit à partir de active_symbols : recherche, familles, favoris locaux et état de suspension fourni par la source.
+- Les pages Stratégies et Données montrent les informations réelles disponibles ; les autres modules non migrés sont clairement signalés comme en construction.
+- Aucun cours fictif, aucun faux agent IA et aucune action d'ordre n'ont été ajoutés.
+
+### CI vérifié sur la tête 7ecc02cc5f43c4b111d08b0d80699586d9954dbd
+
+- Type-check Deno : réussi.
+- Tests moteur, données, catalogue, registre de stratégies et cycle de vie : réussis.
+- Tests Python du collecteur : réussis.
+- Build Next.js : réussi.
+
+Ce CI valide les tests automatisés et la compilation. Il ne remplace pas encore les tests visuels navigateur ni les vérifications live des modules qui restent à migrer.
+
+### État restant
+
+- Le monolithe app/page.tsx reste intact et sert encore l'accueil historique ; la nouvelle interface est parallèle sous /workspace.
+- Le flux live et les graphiques ne sont pas encore intégrés au nouveau poste de marché.
+- Le Laboratoire, le portefeuille et le journal durable ne sont pas encore migrés dans les nouvelles routes.
+- Les migrations historiques Supabase restent à reconstituer dans Git.
+- Aucun déploiement de production n'a été déclenché.
