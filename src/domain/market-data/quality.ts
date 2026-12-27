@@ -103,7 +103,7 @@ export function inspectCandleSeries(
         largestGapIntervals = Math.max(largestGapIntervals, gapIntervals);
         issues.push({
           code: "GAP", index, epoch: candle.epoch,
-          severity: gapIntervals > maximumGapIntervals ? "error" : "warning",
+          severity: "warning",
           message: `Trou de données : ${gapIntervals - 1} intervalle(s) manquant(s).`,
         });
       }
@@ -121,8 +121,8 @@ export function inspectCandleSeries(
     issues.push({ code: "INSUFFICIENT_CANDLES", severity: "warning", message: `Historique clôturé insuffisant : ${closedCandles}/${minimumClosedCandles}.` });
   }
   if (issues.some(issue => issue.severity === "error")) return result("INVALID", closedCandles, latestClosedEpoch, largestGapIntervals);
-  if (closedCandles < minimumClosedCandles || issues.some(issue => issue.code === "OPEN_CANDLE") ||
-      issues.some(issue => issue.code === "GAP" && issue.severity === "error")) {
+  if (closedCandles < minimumClosedCandles || largestGapIntervals > maximumGapIntervals ||
+      issues.some(issue => issue.code === "OPEN_CANDLE")) {
     return result("INCOMPLETE", closedCandles, latestClosedEpoch, largestGapIntervals);
   }
   if (issues.length > 0) return result("DEGRADED", closedCandles, latestClosedEpoch, largestGapIntervals);
