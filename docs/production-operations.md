@@ -1,6 +1,6 @@
 # Production operations — Deriv Intelligence
 
-Last verified: 2026-12-27 20:15 UTC. This is an operational snapshot, not a performance claim.
+Last verified: 2026-12-27 20:21 UTC. This is an operational snapshot, not a performance claim.
 
 ## Architecture
 
@@ -28,13 +28,13 @@ Last verified: 2026-12-27 20:15 UTC. This is an operational snapshot, not a perf
 At 2026-12-27 20:11 UTC (after the version-5 worker deployment):
 
 - Cron job remained active on the 10-minute schedule. The 20:10 UTC invocation succeeded.
-- Edge Function `scheduled-market-scan` is version 5 and ACTIVE. The 20:10 scan completed in about 85 seconds: 20/20 markets, 100/100 history requests, 20/20 tick requests, 500 strategy/timeframe evaluations, 0 failed tasks, 0 unusable quotes, 0 insufficient-history series, and 13 candidate rows.
+- Edge Function `scheduled-market-scan` is version 5 and ACTIVE. The 20:10 scan completed in about 85 seconds: 20/20 markets, 100/100 history requests, 20/20 tick requests, 500 strategy/timeframe evaluations, 0 failed tasks, 0 unusable quotes, 0 insufficient-history series, and 13 candidate rows. The 20:20 scan also completed successfully in about 77 seconds: 20/20 markets, 500 evaluations, 0 failed tasks, and 10 candidate rows.
 - The latest scan's 13 candidates all had valid BUY/SELL level orientation and positive prices. Their displayed reward/risk ratios round to 1.8R–3.0R. This validates level construction only, not trade outcomes or profitability.
-- The candle table now contains 113,198 rows across all 20 markets and five timeframes, occupying approximately 31 MB. Observed total rows by timeframe: M1 39,978; M15 39,980; H1 19,980; H4 5,980; D1 7,280. Deriv may return fewer bars than requested.
+- The candle table now contains 113,198 rows across all 20 markets and five timeframes, occupying approximately 31 MB. Observed total rows by timeframe: M1 39,978; M15 39,980; H1 19,980; H4 5,980; D1 7,280. Every one of the 100 market/timeframe series has at least 299 bars (M1 min 1,998; M15 1,999; H1 999; H4 299; D1 364), and a continuity audit found zero missing intervals in all five timeframes. Deriv may return fewer bars than requested.
 - The bounded public history RPC was applied and tested: `R_100/M1` returned 1,999 chronologically ordered rows, while an unsupported `M2` timeframe returned no rows. Its SQL clamps row limits to 1–5,000 and exposes only OHLC market data for one symbol/timeframe at a time.
 - The configured history requests are up to 5,000 M1, 3,000 M15, 1,000 H1, 300 H4, and 1,000 D1 candles per market, with a 365-day retention window.
 - Candidate rows remain `CANDIDATE_ONLY`; repeated observations and different strategies can overlap and must not be presented as unique executed trades.
-- GitHub CI for merged commit `541c2815` succeeded, including Deno type-checking of the Edge Function, engine tests, collector tests, and the Next.js build.
+- GitHub CI for merged commits `541c2815` and `542566b4` succeeded, including Deno type-checking of the Edge Function, engine tests, collector tests, and the Next.js build. The latest documentation-only main run also succeeded.
 - Vercel production deployment for front-end commit `4114b415` remains `READY`. The later worker/docs commits did not change the frontend. PR #18 adds the server-history Laboratory UI, but Vercel's free daily deployment API quota returned HTTP 402 (`api-deployments-free-per-day`, retry after 24 hours); no paid upgrade or quota bypass was attempted. The new Supabase RPC is already live, and the UI change awaits a normal Vercel deployment after the quota resets. Vercel runtime error aggregation reported no errors in the last-hour check.
 - All four application tables above had RLS enabled. The two Supabase security warnings remain limited to the intentionally public, read-only dashboard RPCs. The performance advisor's four unused legacy indexes remain informational and should not be dropped without longer observation.
 
