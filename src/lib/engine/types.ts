@@ -37,6 +37,7 @@ export type StrategyEvaluation = {
   label: string;
   candidate: CandidateSignal | null;
   reason: string;
+  timeframeSeconds?: number;
 };
 export type AgentValidation = {
   strategyId: StrategyId;
