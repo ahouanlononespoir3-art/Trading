@@ -190,7 +190,6 @@ export function runWalkForwardBacktest(input: {
   if (testCandlesCount < requestedFolds || warmupEndIndex >= candles.length - 2) {
     return { ...base, status: "INSUFFICIENT_DATA" };
   }
-  const foldSize = Math.ceil(testCandlesCount / requestedFolds);
   const endOfHistory = candles.at(-1)!.epoch + timeframeSeconds;
   base.warmupCandles = warmupEndIndex;
   base.testStartEpoch = candles[warmupEndIndex].epoch;
@@ -201,8 +200,11 @@ export function runWalkForwardBacktest(input: {
   const blockedUntil: Partial<Record<StrategyId, number>> = {};
   const totalRoundTripCostR = costs.spreadR + 2 * costs.slippageRPerSide + 2 * costs.commissionRPerSide;
 
-  for (let foldStart = warmupEndIndex, foldIndex = 0; foldStart < candles.length; foldStart += foldSize, foldIndex++) {
-    const foldEnd = Math.min(candles.length, foldStart + foldSize);
+  for (let foldIndex = 0; foldIndex < requestedFolds; foldIndex++) {
+    // Integer partitioning preserves exactly the requested number of non-empty
+    // folds, even when the out-of-sample candle count is not divisible by it.
+    const foldStart = warmupEndIndex + Math.floor(foldIndex * testCandlesCount / requestedFolds);
+    const foldEnd = warmupEndIndex + Math.floor((foldIndex + 1) * testCandlesCount / requestedFolds);
     const foldEndEpoch = candles[foldEnd - 1].epoch + timeframeSeconds;
     const foldTrades: BacktestTrade[] = [];
     for (let i = foldStart; i < foldEnd; i++) {
