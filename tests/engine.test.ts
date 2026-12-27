@@ -130,7 +130,40 @@ test("strategy engine excludes the still-open candle and refuses future data", (
     receivedAt: now - 1,
   }, now);
   assert.ok(result.every(item => item.candidate === null));
-  assert.ok(result.every(item => item.reason.includes("insuffisantes")));
+  assert.ok(result.every(item => item.reason.includes("Bougie horodatée dans le futur.")));
+});
+
+test("strategy engine rejects future-dated candles even when enough older candles exist", () => {
+  const now = 10000;
+  const candles = Array.from({ length: 140 }, (_, i) => ({
+    epoch: i < 139 ? now - (140 - i) * 60 : now + 60,
+    open: 100,
+    high: 101,
+    low: 99,
+    close: 100,
+  }));
+  const result = evaluateStrategies({
+    symbol: "R_100",
+    displayName: "Volatility 100 Index",
+    timeframeSeconds: 60,
+    candles,
+    currentPrice: 100,
+    lastTickEpoch: now - 1,
+    receivedAt: now - 1,
+  }, now);
+  assert.ok(result.every(item => item.candidate === null));
+  assert.ok(result.every(item => item.reason.includes("Bougie horodatée dans le futur.")));
+});
+
+test("collective engine rejects non-positive stop and target prices", () => {
+  const a = { ...candidate("R_100", "ema-pullback"), stopLoss: -1 };
+  const b = { ...candidate("R_100", "rsi-reversal"), takeProfit: 0 };
+  const result = buildCollectiveCandidate(
+    [evaluation(a), evaluation(b)],
+    [validation(a), validation(b)],
+    1000,
+  );
+  assert.equal(result, null);
 });
 
 test("strategy engine rejects incoherent OHLC candles", () => {

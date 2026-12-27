@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import os
 import signal
 import sqlite3
@@ -129,10 +130,16 @@ class TickStore:
         if not symbol or quote is None or epoch is None:
             return False
         try:
-            quote_text = str(quote)
-            if not float(quote_text) > 0:
+            if isinstance(quote, bool) or isinstance(epoch, bool):
                 return False
-            epoch_int = int(epoch)
+            quote_text = str(quote)
+            quote_value = float(quote_text)
+            epoch_value = float(epoch)
+            if not math.isfinite(quote_value) or quote_value <= 0:
+                return False
+            if not math.isfinite(epoch_value) or not epoch_value.is_integer() or epoch_value <= 0:
+                return False
+            epoch_int = int(epoch_value)
         except (TypeError, ValueError, OverflowError):
             return False
         cursor = self.db.execute(

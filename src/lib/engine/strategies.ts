@@ -42,6 +42,7 @@ export function evaluateStrategies(snapshot: MarketSnapshot, now = Math.floor(Da
   if (!Number.isFinite(timeframeSeconds) || timeframeSeconds < 1) return base.map(id => reject(id, "Unité de temps invalide."));
   if (!Number.isFinite(snapshot.receivedAt) || snapshot.receivedAt > now + 2 || now - snapshot.receivedAt > 30) return base.map(id => reject(id, "Réception de l’historique trop ancienne ou horodatage incohérent."));
   if (now - lastTickEpoch > MAX_TICK_AGE_SECONDS || now < lastTickEpoch - 2) return base.map(id => reject(id, "Flux de ticks périmé ou horodatage incohérent."));
+  if (snapshot.candles.some(c => Number.isFinite(c.epoch) && c.epoch > now + 1)) return base.map(id => reject(id, "Bougie horodatée dans le futur."));
   const validCandles = snapshot.candles.filter(c => Number.isFinite(c.epoch) && c.epoch + timeframeSeconds <= now + 1);
   if (validCandles.length < MIN_CANDLES) return base.map(id => reject(id, `Bougies clôturées insuffisantes : ${validCandles.length}/${MIN_CANDLES}.`));
   for (let i = 0; i < validCandles.length; i++) {

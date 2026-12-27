@@ -10,12 +10,13 @@ const MAX_VALIDATION_AGE_DAYS = 90;
 function isUsableCandidate(candidate: CandidateSignal, now: number): boolean {
   const levels = [candidate.entry, candidate.stopLoss, candidate.takeProfit, candidate.riskDistance];
   if (!candidate.symbol || !candidate.strategyId || !levels.every(Number.isFinite) ||
-      candidate.entry <= 0 || candidate.riskDistance <= 0 ||
+      candidate.entry <= 0 || candidate.stopLoss <= 0 || candidate.takeProfit <= 0 || candidate.riskDistance <= 0 ||
       !Number.isFinite(candidate.timeframeSeconds) || candidate.timeframeSeconds <= 0) return false;
   if (!Number.isFinite(candidate.createdAt) || !Number.isFinite(candidate.validUntil)) return false;
   if (candidate.createdAt > now || candidate.validUntil <= now || candidate.validUntil <= candidate.createdAt) return false;
   const actualRisk = Math.abs(candidate.entry - candidate.stopLoss);
   if (Math.abs(actualRisk - candidate.riskDistance) > Math.max(candidate.riskDistance * 0.02, 1e-9)) return false;
+  if (candidate.direction !== "BUY" && candidate.direction !== "SELL") return false;
   if (candidate.direction === "BUY") {
     return candidate.stopLoss < candidate.entry &&
       candidate.takeProfit > candidate.entry;

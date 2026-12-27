@@ -53,6 +53,10 @@ class CollectorTests(unittest.TestCase):
             self.assertTrue(store.save_tick(tick))
             self.assertFalse(store.save_tick(tick))
             self.assertFalse(store.save_tick({"symbol": "R_10", "epoch": 101, "quote": "0"}))
+            self.assertFalse(store.save_tick({"symbol": "R_10", "epoch": 102, "quote": "NaN"}))
+            self.assertFalse(store.save_tick({"symbol": "R_10", "epoch": 103, "quote": "Infinity"}))
+            self.assertFalse(store.save_tick({"symbol": "R_10", "epoch": 104.5, "quote": "123.45"}))
+            self.assertFalse(store.save_tick({"symbol": "R_10", "epoch": "Infinity", "quote": "123.45"}))
             count = store.db.execute("SELECT COUNT(*) FROM ticks").fetchone()[0]
             self.assertEqual(count, 1)
             store.close()
