@@ -23,7 +23,7 @@ export type CandidateSignal = {
   direction: Direction;
   entry: number;
   stopLoss: number;
-  takeProfits: [number, number, number];
+  takeProfit: number;
   riskDistance: number;
   createdAt: number;
   validUntil: number;
@@ -37,6 +37,7 @@ export type StrategyEvaluation = {
   label: string;
   candidate: CandidateSignal | null;
   reason: string;
+  timeframeSeconds?: number;
 };
 export type AgentValidation = {
   strategyId: StrategyId;
@@ -55,7 +56,7 @@ export type CollectiveCandidate = {
   contributors: Array<{ strategyId: StrategyId; weight: number }>;
   entry: number;
   stopLoss: number;
-  takeProfits: [number, number, number];
+  takeProfit: number;
   createdAt: number;
   status: "CANDIDATE_ONLY";
   note: string;
