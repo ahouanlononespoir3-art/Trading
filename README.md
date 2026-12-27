@@ -51,13 +51,12 @@ Cliquer sur « Connecter au flux public » pour établir la connexion. Le flux p
 ## Statut important
 Les résultats du moteur sont exclusivement des **candidats non validés** (`CANDIDATE_ONLY`, `NOT_BACKTESTED`). Ils ne constituent pas des signaux de trading prêts à exécuter. Les performances ne sont jamais inventées.
 
-Avant toute activation de vrais signaux, il reste à construire et valider :
-1. Étendre les tests unitaires et tests de non-régression aux stratégies et aux scénarios de flux réels.
-2. Faire tourner et surveiller le collecteur autonome, puis ajouter la construction/validation des bougies et le stockage durable hébergé.
-3. Backtests chronologiques sans fuite de données, validation hors échantillon et walk-forward.
-4. Mesures par indice, période et régime : expectancy, profit factor, drawdown, stabilité et taille d'échantillon.
-5. Persistance de l'historique, rapports, notifications et surveillance du flux.
-6. Validation effective des 20 symboles Deriv et mesure de la stabilité des abonnements simultanés.
+Les principaux contrôles de non-régression, le worker cloud, le stockage de bougies et un premier walk-forward répété sont désormais en place. Cela ne rend pas les stratégies validées ni les candidats exécutables. Les étapes restantes avant toute conclusion de performance sont :
+1. Collecter plusieurs mois de données forward couvrant différents régimes, notamment sur H4 et D1.
+2. Mesurer les coûts réels du contrat Deriv utilisé (spread, glissement, commission/payout) et les convertir correctement en R ; les hypothèses du Laboratoire sont manuelles et initialisées à zéro.
+3. Modéliser délai d'exécution, entrées manquées/rejetées et contraintes propres au contrat.
+4. Dédupliquer les signaux en un portefeuille réaliste avec limites de positions simultanées, exposition et allocation du capital.
+5. Répliquer les résultats sur une période indépendante laissée intacte et les comparer à un journal de paper trading.
 
 Le noyau d'analyse et ses garde-fous sont décrits dans [src/lib/engine/README.md](src/lib/engine/README.md).
 
@@ -83,8 +82,14 @@ Le collecteur doit être hébergé sur un service persistant pour conserver l'hi
 
 ## Laboratoire de backtest
 
-Le Laboratoire expose un test chronologique exploratoire avec séparation 70/30 sur les bougies complètes chargées dans le graphique. Les résultats sont détaillés par stratégie. Cette première simulation n'est pas un walk-forward répété et ne modélise pas les frais, spreads, glissements, latence ou rejets. Elle ne valide aucune rentabilité.
+Le Laboratoire exécute un walk-forward chronologique répété sur cinq fenêtres de test hors échantillon disjointes, avec historique d'apprentissage expansif et règles de stratégie fixes (aucun ajustement de paramètres sur les fenêtres de test). Il affiche les métriques par fenêtre et agrégées : nombre de décisions, expectancy, profit factor, net R, drawdown, taux net positif et intervalle de Wilson à 95 % lorsque calculable.
+
+Les hypothèses de coûts sont exprimées en R : spread aller-retour, glissement par côté et commission par côté. Elles sont toutes à zéro par défaut ; zéro signifie que le coût n'est pas simulé, et non que l'exécution est gratuite. Elles doivent être renseignées à partir de mesures réelles. Les coûts sont déduits des résultats TP/SL décidés. Un gap défavorable au stop est exécuté au prix d'ouverture de la bougie lorsqu'il est pire que le stop ; un gap favorable au TP est plafonné au TP. Les bougies touchant SL et TP dans la même période restent ambiguës.
+
+Limites importantes : les observations de stratégies différentes peuvent se chevaucher et sont comptées séparément ; il ne s'agit pas d'un portefeuille avec exposition et capital uniques. L'intervalle de Wilson est descriptif et peut être trop optimiste avec des observations corrélées. Le simulateur ne reproduit pas encore la latence, les rejets, les entrées manquées ni toutes les spécificités d'un contrat Deriv. Aucun résultat ne prouve la rentabilité et aucun ordre n'est envoyé.
 
 ## Exploitation en production
+
+Le statut vérifié, les résultats du worker et les limites de production sont consignés dans le runbook. La version cloud `scheduled-market-scan` est active sur Supabase avec une exécution planifiée toutes les dix minutes ; le scan validé du 27 décembre 2026 a traité 20 marchés, 100 historiques, 20 ticks et 500 évaluations sans tâche échouée. Ces contrôles valident le fonctionnement du pipeline, pas la performance des stratégies.
 
 Le runbook de production, les contrôles de sécurité, les résultats de surveillance et les limites connues sont regroupés dans [docs/production-operations.md](docs/production-operations.md). Le projet Supabase contient encore une partie de son historique de migrations non versionnée dans Git : ne pas reconstruire ou réinitialiser sa base à partir du dépôt avant d'avoir reconstitué et vérifié toutes les migrations.
