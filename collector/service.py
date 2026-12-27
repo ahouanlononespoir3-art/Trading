@@ -105,17 +105,17 @@ def markets() -> dict[str, Any]:
 def candles(
     symbol: str,
     limit: int = Query(default=300, ge=1, le=5000),
-    granularity: int = Query(default=60, ge=60, le=86400),
+    granularity: int = 60,
 ) -> dict[str, Any]:
-    allowed_granularities = {60, 900, 3600, 14400, 86400}
-    if granularity not in allowed_granularities:
-        raise HTTPException(status_code=422, detail="Unsupported candle granularity.")
     now = int(time.time())
-    minutes_per_candle = granularity // 60
     with connect_readonly() as db:
         known = db.execute("SELECT 1 FROM catalog WHERE symbol=? LIMIT 1", (symbol,)).fetchone()
         if known is None:
             raise HTTPException(status_code=404, detail="Unknown market symbol.")
+        allowed_granularities = {60, 900, 3600, 14400, 86400}
+        if granularity not in allowed_granularities:
+            raise HTTPException(status_code=422, detail="Unsupported candle granularity.")
+        minutes_per_candle = granularity // 60
         rows = db.execute("""
             WITH grouped AS (
                 SELECT
