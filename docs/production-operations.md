@@ -1,6 +1,6 @@
 # Production operations — Deriv Intelligence
 
-Last verified: 2026-12-27 20:51 UTC. This is an operational snapshot, not a performance claim.
+Last verified: 2026-12-27 21:11 UTC. This is an operational snapshot, not a performance claim.
 
 ## Architecture
 
@@ -25,19 +25,21 @@ Last verified: 2026-12-27 20:51 UTC. This is an operational snapshot, not a perf
 
 ## Verified operational snapshot
 
-At 2026-12-27 20:51 UTC (after the version-8 worker deployment):
+At 2026-12-27 21:11 UTC (scanner version 8 and repeated-walk-forward frontend release):
 
-- Cron job remains active on the 10-minute schedule. The 20:50 UTC invocation succeeded.
-- Edge Function `scheduled-market-scan` is version 8 and ACTIVE. Its 20:50 scan completed in 74.3 seconds: 20/20 markets, 100/100 history requests, 20/20 fresh tick requests, 500 strategy/timeframe evaluations, 0 failed tasks, 0 stale timeframes, 0 insufficient series, 0 invalid series, and 12 candidate rows.
-- The 20:50 scan ignored 20 malformed boundary series, all D1 (one per market), while retaining the remaining continuous and fresh D1 history. M1, M15, H1 and H4 had no invalid or insufficient series. This resolved the 100 failed D1 evaluations seen in the two preceding partial scans.
-- The 20:50 scan's 12 candidates all had valid BUY/SELL level orientation, positive entry/SL/TP values, and reward/risk ratios between 1.8R and 3.0R. This validates level construction only, not profitability.
-- Across the last six hours, 26 scans completed with an average duration of 44.2 seconds, covering 520 market scans and 13,000 strategy/timeframe evaluations with zero failed evaluations in those completed scans. Two earlier strict-history-validation scans were partial (200 failed evaluations combined); the version-8 scan completed cleanly.
-- The candle table covers all 20 markets across all five timeframes. Per-market stored history currently ranges from 2,038–2,039 M1 bars, 2,002 M15 bars, 999 H1 bars, 299 H4 bars, and 364 D1 bars. A continuity audit found no gaps in the stored valid series.
-- The bounded history RPC was verified for `R_100`: 2,000 M1, 2,000 M15, 999 H1, 299 H4, and 364 D1 rows, in chronological order. Unsupported timeframes return no rows; row limits remain clamped to 1–5,000.
-- Candidate rows remain `CANDIDATE_ONLY`; overlapping strategy observations are not unique executed trades.
-- GitHub CI succeeded for the merged scanner, history, UI diagnostics, and backtest changes, including Deno type-checking, engine/backtest tests, collector tests, and the Next.js build. Synthetic backtest tests now cover TP-first, SL-first, same-candle ambiguity, and expiry.
-- Vercel production deployment `dpl_BPnyxm8f4CowiKJZcMk55uHLBJP4` is `READY` and serves commit `d4465e4`, with the Laboratory and general scan diagnostics live at the production aliases. The newest main commit `c517f329` (which adds boundary-row diagnostics) has a Vercel failure status due to the free build/deployment rate limit. Preview deployments were disabled to conserve quota; no paid upgrade or quota bypass was attempted. Vercel runtime error aggregation reported no errors in the last-hour check.
-- Supabase security advisor reports three warnings for the intentionally public, read-only dashboard/history RPCs. The critical-issues check returned no issues. The four unused legacy indexes remain informational and should not be dropped without longer observation.
+- The database cron job `deriv-intelligence-automatic-scan` remains active every 10 minutes.
+- Supabase Edge Function `scheduled-market-scan` remains version 8 and ACTIVE.
+- Latest completed scan verified: 21:10 UTC, scan ID `3834b5d2-f019-4e51-9a7e-5d6cb76f1a05`. It completed in 79.0 seconds with 20/20 markets, 100/100 history requests, 20/20 fresh tick requests, 500/500 strategy/timeframe evaluations, 0 failed tasks, 0 stale timeframes, 0 insufficient series, 0 invalid series, and 12 candidates.
+- The 21:10 scan ignored 20 malformed boundary series, all D1 (one per market), while retaining the remaining continuous and fresh D1 history. M1, M15, H1 and H4 had no invalid or insufficient series.
+- All 12 candidates from the 21:10 scan passed the geometric level checks: correct BUY/SELL orientation, positive entry/SL/TP, and reward/risk from 1.80R to 3.00R. This is level validation only, not evidence of profitability.
+- The production frontend is now deployed and READY on Vercel: deployment `dpl_3Q7P5uVzYjmaJijK3JaTr1uihmgT`, commit `803f3f1`. Production aliases include `https://deriv-intelligence-trading.vercel.app`. This release contains the repeated walk-forward Laboratory, configurable R-equivalent costs, gap-aware stop fills, net metrics, and Wilson interval display.
+- GitHub main CI for commit `803f3f1` completed successfully: Deno type-check, engine/backtest tests, Python collector tests, and Next.js production build all passed.
+- The Vercel runtime-error aggregation returned no errors in the last-hour check. This is an aggregate check, not a browser end-to-end test.
+- The Laboratory now evaluates five disjoint chronological test windows with expanding historical context. The strategy rules are fixed; there is no parameter fitting. Spread, per-side slippage, and per-side commission are entered manually in R-equivalent units and default to zero. Costs are deducted only for TP/SL-decided outcomes. Stop gaps use the adverse candle opening price; target gaps are conservatively capped at the TP.
+- The Wilson 95% interval is descriptive and can be overconfident when observations are correlated or overlapping. Strategy signals from different strategies are still counted separately, not as one exposure-controlled portfolio.
+- Candidate rows remain `CANDIDATE_ONLY`; no orders are sent to Deriv.
+- Supabase security advisor reports three warnings for intentionally public, read-only dashboard/history RPCs. The critical-issues check returned no issues. Four unused legacy indexes remain informational.
+- Supabase still reports 11 applied migrations while the repository does not contain the full historical migration sequence. Do not reset or bootstrap the live database from this repository.
 ## Strategy validation status
 
 The extended collector has materially widened the history, but the sample is still uneven: the latest database snapshot contains about 2,000 bars per market for M1 and M15, 1,000 for H1, 300 for H4, and 364 for D1. That is enough to begin repeatable research runs, but not enough to declare strategies validated. An exploratory M1 outcome check is not a formal backtest: observations can overlap, execution costs and latency are not modelled, and higher-timeframe candidates need more forward outcomes. Do not publish a win rate or claim profitability from these data.
