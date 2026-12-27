@@ -46,26 +46,26 @@ test("flat market history completes with zero fabricated trades", () => {
 });
 
 
-function breakoutHistory(outcome: "TP_HIT" | "SL_HIT" | "AMBIGUOUS" | "EXPIRED") {
+function breakoutHistory(outcome: "TP_HIT" | "SL_HIT" | "AMBIGUOUS" | "EXPIRED", signalIndex = 160) {
   const timeframeSeconds = 60;
   const candles = Array.from({ length: 220 }, (_, i) => ({
     epoch: 1_700_000_040 + i * timeframeSeconds,
     open: 100, high: 100.1, low: 99.9, close: 100,
   }));
-  candles[160] = {
-    epoch: candles[160].epoch,
+  candles[signalIndex] = {
+    epoch: candles[signalIndex].epoch,
     open: 100, high: 100.2, low: 99.95, close: 100.15,
   };
   const firstFuture = {
-    epoch: candles[161].epoch,
+    epoch: candles[signalIndex + 1].epoch,
     open: 100.15,
     high: outcome === "TP_HIT" || outcome === "AMBIGUOUS" ? 100.9 : 100.3,
     low: outcome === "SL_HIT" || outcome === "AMBIGUOUS" ? 99.5 : 99.9,
     close: 100,
   };
-  candles[161] = firstFuture;
-  candles[162] = {
-    epoch: candles[162].epoch,
+  candles[signalIndex + 1] = firstFuture;
+  candles[signalIndex + 2] = {
+    epoch: candles[signalIndex + 2].epoch,
     open: 100, high: 100.3, low: 99.9, close: 100,
   };
   return candles;
@@ -150,4 +150,23 @@ test("backtest reports a Wilson 95 percent interval for the net win rate", () =>
   assert.ok(result.metrics.winRateCi95High !== null);
   assert.ok(result.metrics.winRateCi95Low! <= result.metrics.winRatePercent!);
   assert.ok(result.metrics.winRateCi95High! >= result.metrics.winRatePercent!);
+});
+
+
+test("walk-forward never uses the next fold to decide a trade from the previous fold", () => {
+  const candles = breakoutHistory("TP_HIT", 175);
+  const result = runWalkForwardBacktest({
+    symbol: "R_100", displayName: "Volatility 100 Index",
+    timeframeSeconds: 60, candles, warmupFraction: 0.5, foldCount: 5,
+  });
+  assert.equal(result.status, "COMPLETED");
+  // With 220 candles and 110 warm-up bars, fold three ends after index 175.
+  // The synthetic TP is touched only on index 176, which belongs to fold four.
+  const boundaryTrades = result.trades.filter(trade =>
+    trade.entryEpoch >= candles[175].epoch &&
+    trade.entryEpoch < candles[176].epoch
+  );
+  assert.ok(boundaryTrades.length > 0);
+  assert.ok(boundaryTrades.every(trade => trade.outcome === "OPEN"));
+  assert.equal(boundaryTrades.some(trade => trade.outcome === "TP_HIT"), false);
 });
