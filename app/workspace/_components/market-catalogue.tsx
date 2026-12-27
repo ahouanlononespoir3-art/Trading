@@ -21,8 +21,10 @@ export function MarketCatalogue() {
   useEffect(() => {
     let cancelled = false;
     let socket: WebSocket | null = null;
+    let resolved = false;
     const timeout = setTimeout(() => {
       if (!cancelled) {
+        resolved = true;
         setState("ERROR");
         setError("Le catalogue Deriv n'a pas répondu dans le délai prévu.");
         socket?.close();
@@ -43,6 +45,7 @@ export function MarketCatalogue() {
         try {
           const message = JSON.parse(String(event.data));
           if (message.error) {
+            resolved = true;
             setError(String(message.error.message ?? "Réponse Deriv invalide."));
             setState("ERROR");
             clearTimeout(timeout);
@@ -52,12 +55,14 @@ export function MarketCatalogue() {
           if (message.msg_type !== "active_symbols" || !Array.isArray(message.active_symbols)) return;
           const result = buildDerivCatalogue(message);
           const synthetic = getSyntheticIndices(result.instruments);
+          resolved = true;
           setInstruments(synthetic);
           setDiagnostics({ invalidRows: result.invalidRows, duplicateSymbols: result.duplicateSymbols });
           setState("READY");
           clearTimeout(timeout);
           socket?.close();
         } catch {
+          resolved = true;
           setState("ERROR");
           setError("Impossible de lire le catalogue reçu de Deriv.");
           clearTimeout(timeout);
@@ -65,6 +70,7 @@ export function MarketCatalogue() {
         }
       };
       socket.onerror = () => {
+        resolved = true;
         if (!cancelled) {
           setState("ERROR");
           setError("Connexion au catalogue Deriv impossible. Vérifie le réseau puis réessaie.");
@@ -72,12 +78,13 @@ export function MarketCatalogue() {
         clearTimeout(timeout);
       };
       socket.onclose = () => {
-        if (!cancelled && state === "CONNECTING") {
+        if (!cancelled && !resolved) {
           setState("ERROR");
           setError("La connexion Deriv s'est fermée avant la réception du catalogue.");
         }
       };
     } catch {
+      resolved = true;
       setState("ERROR");
       setError("Le navigateur n'a pas pu ouvrir le WebSocket Deriv.");
       clearTimeout(timeout);
