@@ -169,6 +169,7 @@ export function runWalkForwardBacktest(input: {
     limitations: [
       "Validation walk-forward répétée avec fenêtres de test chronologiques disjointes et historique croissant ; les règles sont fixes, aucun paramètre n'est entraîné ou optimisé.",
       "Les coûts sont exprimés en équivalent R : spread aller-retour, glissement par côté et commission par côté. Les valeurs doivent être renseignées à partir des conditions réelles ; zéro signifie coût non simulé.",
+      "Chaque fenêtre censure les résultats à sa propre borne : une position non résolue à la fin de la fenêtre reste ouverte et est exclue des statistiques décidées, même si elle serait résolue dans la fenêtre suivante.",
       "Les signaux simultanés ou chevauchants de plusieurs stratégies sont comptés séparément ; ce n'est pas un portefeuille à exposition unique.",
       "L’intervalle de Wilson à 95 % est descriptif et suppose des observations indépendantes ; les signaux corrélés ou chevauchants peuvent rendre cet intervalle trop optimiste.",
       "Le résultat reste fondé sur OHLC et ne simule pas la latence, les rejets, les interruptions de flux ni la qualité réelle des exécutions Deriv.",
@@ -202,6 +203,7 @@ export function runWalkForwardBacktest(input: {
 
   for (let foldStart = warmupEndIndex, foldIndex = 0; foldStart < candles.length; foldStart += foldSize, foldIndex++) {
     const foldEnd = Math.min(candles.length, foldStart + foldSize);
+    const foldEndEpoch = candles[foldEnd - 1].epoch + timeframeSeconds;
     const foldTrades: BacktestTrade[] = [];
     for (let i = foldStart; i < foldEnd; i++) {
       const candle = candles[i];
@@ -215,7 +217,10 @@ export function runWalkForwardBacktest(input: {
       for (const evaluation of evaluations) {
         const candidate = evaluation.candidate;
         if (!candidate || now < (blockedUntil[evaluation.strategyId] ?? 0)) continue;
-        const outcome = resolveTradeOutcome(candidate, candles.slice(i + 1), endOfHistory);
+        // Keep each out-of-sample fold self-contained: a trade may only use
+        // candles that close before this fold ends. Otherwise a later fold's
+        // price action would retroactively decide an earlier fold's result.
+        const outcome = resolveTradeOutcome(candidate, candles.slice(i + 1, foldEnd), foldEndEpoch);
         const terminal = outcome.status;
         const grossResultR = terminal === "TP_HIT" || terminal === "SL_HIT" ? outcome.resultR : null;
         const costR = grossResultR === null ? 0 : totalRoundTripCostR;
