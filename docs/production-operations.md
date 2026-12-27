@@ -1,6 +1,6 @@
 # Production operations — Deriv Intelligence
 
-Last verified: 2026-12-27 20:11 UTC. This is an operational snapshot, not a performance claim.
+Last verified: 2026-12-27 20:15 UTC. This is an operational snapshot, not a performance claim.
 
 ## Architecture
 
@@ -10,6 +10,7 @@ Last verified: 2026-12-27 20:11 UTC. This is an operational snapshot, not a perf
 - For each resolved market it requests five closed-candle timeframes (M1, M15, H1, H4, D1) and evaluates five technical strategies. The worker requests up to 5,000 M1, 3,000 M15, 1,000 H1, 300 H4, and 1,000 D1 candles per market, subject to Deriv returning fewer bars. With 20 markets this is up to 500 strategy/timeframe evaluations per scan.
 - Candle retention is 365 days. The D1 request is the only configured history request extending beyond 60 days (20 such requests per scan), staying below Deriv's separate 30-requests/minute history bucket. See [Deriv API rate limits](https://developers.deriv.com/docs/limits/) and [ticks_history count behavior](https://developers.deriv.com/comparison/ticks-history/).
 - A scan is marked partial when a market has a missing/stale live quote or a timeframe returns fewer than 100 usable closed candles. Failed task counts represent the affected strategy/timeframe evaluations (five strategies per affected market/timeframe), not just failed HTTP requests.
+- The Laboratory's exploratory backtest reads up to 2,000 stored candles for the selected market/timeframe through the bounded `get_deriv_market_history` RPC, with the local Deriv chart as fallback. It remains a 70/30 chronological sample test, not a cost-adjusted or repeatedly validated walk-forward study.
 - Results are persisted as `CANDIDATE_ONLY`. This is analysis output, not an executable trading signal and not a trade. No order is sent to Deriv.
 - The separate Python collector under `collector/` is a deployable prototype; it is not the same service as the scheduled Supabase worker and is not documented as running 24/7.
 
@@ -19,8 +20,8 @@ Last verified: 2026-12-27 20:11 UTC. This is an operational snapshot, not a perf
 - The Edge Function validates that value through `public.verify_deriv_worker_secret`. The secret itself must never be committed or copied into documentation.
 - `claim_deriv_scan` and `verify_deriv_worker_secret` are executable only by `service_role`.
 - Row-level security is enabled on the four application tables: `deriv_scan_runs`, `deriv_market_candles`, `deriv_strategy_candidates`, and `deriv_worker_state`. Their table policies grant write access to `service_role`.
-- The public read API consists of `get_latest_deriv_scan()` and `get_latest_deriv_candidates(row_limit)`. Both are `SECURITY DEFINER` with an empty search path; the candidate RPC clamps the result limit to 1–200 and reads only the latest scan. They are intentionally executable by `anon` and `authenticated` for the public dashboard.
-- Supabase's security advisor therefore reports two warnings for public execution of these two read-only `SECURITY DEFINER` RPCs. Do not remove public execution without first replacing the dashboard's read path. The worker-control RPCs are not public.
+- The public read API consists of `get_latest_deriv_scan()`, `get_latest_deriv_candidates(row_limit)`, and `get_deriv_market_history(market_symbol, market_timeframe, row_limit)`. These are read-only `SECURITY DEFINER` functions with an empty search path. Candidate reads are clamped to 1–200 rows and limited to the latest scan. Market history is restricted to one syntactically valid symbol, five allowed timeframes, and 1–5,000 rows, returned oldest first. These RPCs are intentionally executable by `anon` and `authenticated` for the public dashboard and research laboratory.
+- Supabase's security advisor therefore reports three warnings for public execution of these three read-only `SECURITY DEFINER` RPCs. Do not remove public execution without first replacing the dashboard's read paths. The worker-control RPCs are not public.
 
 ## Verified operational snapshot
 
@@ -30,6 +31,7 @@ At 2026-12-27 20:11 UTC (after the version-5 worker deployment):
 - Edge Function `scheduled-market-scan` is version 5 and ACTIVE. The 20:10 scan completed in about 85 seconds: 20/20 markets, 100/100 history requests, 20/20 tick requests, 500 strategy/timeframe evaluations, 0 failed tasks, 0 unusable quotes, 0 insufficient-history series, and 13 candidate rows.
 - The latest scan's 13 candidates all had valid BUY/SELL level orientation and positive prices. Their displayed reward/risk ratios round to 1.8R–3.0R. This validates level construction only, not trade outcomes or profitability.
 - The candle table now contains 113,198 rows across all 20 markets and five timeframes, occupying approximately 31 MB. Observed total rows by timeframe: M1 39,978; M15 39,980; H1 19,980; H4 5,980; D1 7,280. Deriv may return fewer bars than requested.
+- The bounded public history RPC was applied and tested: `R_100/M1` returned 1,999 chronologically ordered rows, while an unsupported `M2` timeframe returned no rows. Its SQL clamps row limits to 1–5,000 and exposes only OHLC market data for one symbol/timeframe at a time.
 - The configured history requests are up to 5,000 M1, 3,000 M15, 1,000 H1, 300 H4, and 1,000 D1 candles per market, with a 365-day retention window.
 - Candidate rows remain `CANDIDATE_ONLY`; repeated observations and different strategies can overlap and must not be presented as unique executed trades.
 - GitHub CI for merged commit `541c2815` succeeded, including Deno type-checking of the Edge Function, engine tests, collector tests, and the Next.js build.
@@ -50,7 +52,7 @@ Before treating any strategy as validated, implement a repeatable walk-forward e
 
 ## Deployment and migration caveat
 
-The deployed Edge Function source is tracked in `supabase/functions/scheduled-market-scan/index.ts`. However, the live Supabase project currently reports 10 applied migrations while the repository does not yet contain a complete `supabase/migrations/` history. One applied migration hardens the `SECURITY DEFINER` search paths, but the full database schema and historical migration sequence are not yet reproducible from Git alone. Do not reset or bootstrap the live project from this repository until the missing migration history has been reconstructed and reviewed.
+The deployed Edge Function source is tracked in `supabase/functions/scheduled-market-scan/index.ts`. The new bounded market-history RPC is tracked by `supabase/migrations/20261227201545_add_public_market_history_rpc.sql` and was applied incrementally to the live project. However, the live Supabase project reports 10 applied migrations while the repository still does not contain the complete historical `supabase/migrations/` sequence. The full database schema is therefore not yet reproducible from Git alone. Do not reset or bootstrap the live project from this repository until the missing migration history has been reconstructed and reviewed.
 
 ## Routine checks
 
