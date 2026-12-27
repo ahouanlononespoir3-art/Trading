@@ -65,6 +65,49 @@ class CollectorServiceTests(unittest.TestCase):
         self.assertEqual(result["candles"][0]["low"], "100.0")
         self.assertEqual(result["candles"][0]["close"], "105")
 
+    def test_higher_timeframe_aggregates_only_complete_contiguous_m1_candles(self):
+        now = int(time.time())
+        first_bucket = ((now // 900) - 3) * 900
+        for minute in range(30):
+            epoch = first_bucket + minute * 60 + 5
+            self.store.save_tick({
+                "symbol": "R_10",
+                "epoch": epoch,
+                "quote": str(100 + minute),
+            })
+
+        result = service.candles("R_10", limit=10, granularity=900)
+        self.assertEqual(result["timeframe_seconds"], 900)
+        self.assertEqual(result["count"], 2)
+        first, second = result["candles"]
+        self.assertEqual(first["bucket_epoch"], first_bucket)
+        self.assertEqual(first["open"], "100")
+        self.assertEqual(first["high"], 114.0)
+        self.assertEqual(first["low"], 100.0)
+        self.assertEqual(first["close"], "114")
+        self.assertEqual(second["bucket_epoch"], first_bucket + 900)
+        self.assertEqual(second["open"], "115")
+        self.assertEqual(second["close"], "129")
+
+    def test_higher_timeframe_excludes_intervals_with_missing_minutes(self):
+        now = int(time.time())
+        first_bucket = ((now // 900) - 3) * 900
+        for minute in range(15):
+            if minute == 7:
+                continue
+            self.store.save_tick({
+                "symbol": "R_10",
+                "epoch": first_bucket + minute * 60 + 5,
+                "quote": str(100 + minute),
+            })
+        result = service.candles("R_10", limit=10, granularity=900)
+        self.assertEqual(result["count"], 0)
+
+    def test_unsupported_candle_granularity_is_rejected(self):
+        with self.assertRaises(HTTPException) as context:
+            service.candles("R_10", limit=10, granularity=120)
+        self.assertEqual(context.exception.status_code, 422)
+
     def test_unknown_market_is_not_exposed(self):
         with self.assertRaises(HTTPException) as context:
             service.candles("UNKNOWN", limit=10)
