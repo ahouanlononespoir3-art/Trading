@@ -5,7 +5,7 @@ import type { MarketCandle } from "../src/domain/market-data/types";
 
 function series(count: number, timeframeSeconds = 60): MarketCandle[] {
   return Array.from({ length: count }, (_, i) => ({
-    epoch: 1_000_000_000 + i * timeframeSeconds,
+    epoch: 1_000_000_020 + i * timeframeSeconds,
     open: 100 + i, high: 102 + i, low: 99 + i, close: 101 + i,
   }));
 }
@@ -48,7 +48,7 @@ test("reports tolerated gaps as degraded and large gaps as incomplete", () => {
   const degraded = inspectCandleSeries(candles, 60, { nowEpoch: candles[2].epoch + 60, maximumGapIntervals: 2 });
   assert.equal(degraded.status, "DEGRADED");
   const incomplete = inspectCandleSeries(candles, 60, { nowEpoch: candles[2].epoch + 60, maximumGapIntervals: 1 });
-  assert.equal(incomplete.status, "INVALID");
+  assert.equal(incomplete.status, "INCOMPLETE");
 });
 
 test("rejects invalid timeframe configuration", () => {
