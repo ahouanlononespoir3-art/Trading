@@ -30,10 +30,13 @@ export function mergeLiveTickIntoCandles(
   tick: LiveTick,
   timeframeSeconds: number,
   maximumCandles = 5_000,
+  lastAcceptedEpoch = 0,
 ): MarketCandle[] {
   if (!Array.isArray(candles) || !Number.isSafeInteger(timeframeSeconds) || timeframeSeconds <= 0 ||
       !Number.isSafeInteger(maximumCandles) || maximumCandles < 1 ||
       !Number.isSafeInteger(tick.epoch) || tick.epoch <= 0 ||
+      !Number.isSafeInteger(lastAcceptedEpoch) || lastAcceptedEpoch < 0 ||
+      tick.epoch <= lastAcceptedEpoch ||
       !Number.isFinite(tick.quote) || tick.quote <= 0) return candles;
 
   const bucket = Math.floor(tick.epoch / timeframeSeconds) * timeframeSeconds;
