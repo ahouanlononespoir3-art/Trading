@@ -46,6 +46,7 @@ The extended collector has materially widened the history, but the sample is sti
 
 The local research engine now provides a first repeated walk-forward layer:
 - five chronologically disjoint test windows, with an expanding history available before each signal;
+- each fold censors trade outcomes at its own end boundary: a trade still unresolved at that boundary remains OPEN and is excluded from decided metrics, rather than being resolved using candles from a later fold;
 - fixed strategy rules, explicitly no fitting or optimization of parameters on the test windows;
 - per-window and per-strategy counts, expectancy in R, profit factor, net R and drawdown;
 - configurable round-trip spread, per-side slippage and per-side commission, all expressed in R-equivalent units and deducted from decided TP/SL trades only;
