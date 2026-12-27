@@ -21,7 +21,7 @@ test("portfolio releases exited positions and calculates net R after costs",()=>
  {symbol:"R_100",timeframeSeconds:60,trades:[trade("a",1000,1100,2)]},
  {symbol:"R_100",timeframeSeconds:900,trades:[trade("b",1101,1200,-1,"SL_HIT")]}]});
  assert.equal(r.acceptedTrades.length,2);assert.equal(r.decided,2);assert.ok(Math.abs(r.netR-0.8)<1e-9);
- assert.ok(Math.abs(r.costsR-0.2)<1e-9);assert.ok(Math.abs(r.expectancyR-0.4)<1e-9);assert.equal(r.winRatePercent,50);
+ assert.ok(Math.abs(r.costsR-0.2)<1e-9);assert.ok(r.expectancyR !== null && Math.abs(r.expectancyR-0.4)<1e-9);assert.equal(r.winRatePercent,50);
 });
 test("unresolved trades reserve exposure but are excluded from performance",()=>{
  const r=buildPortfolioBacktest({runs:[
