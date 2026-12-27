@@ -51,7 +51,7 @@ Deno.serve(async (req: Request) => {
     };
     add("EMA Trend Pullback",e20[k]>e50[k]&&v[p]<=e20[p]&&v[k]>e20[k]&&c[k].low<=e20[k]?"long":e20[k]<e50[k]&&v[p]>=e20[p]&&v[k]<e20[k]&&c[k].high>=e20[k]?"short":null,["EMA20/50","Pullback EMA20"]);
     add("RSI Reversal",rv[k]<25&&v[k]>c[p].high?"long":rv[k]>75&&v[k]<c[p].low?"short":null,["RSI extreme et confirmation"]);
-    const bands=(i:number,s:number)=>{const w=v.slice(i-19,i+1),mid=w.reduce((x,y)=>x+y,0)/20,sd=Math.sqrt(w.reduce((x,y)=>x+(y-mid)**2,0)/20);return mid+s*2*sd;};
+    const bands=(i:number,s:number)=>{const w:number[]=v.slice(i-19,i+1),mid=w.reduce((x:number,y:number)=>x+y,0)/20,sd=Math.sqrt(w.reduce((x:number,y:number)=>x+(y-mid)**2,0)/20);return mid+s*2*sd;};
     add("Bollinger Re-entry",v[p]<bands(p,-1)&&v[k]>bands(k,-1)?"long":v[p]>bands(p,1)&&v[k]<bands(k,1)?"short":null,["Reintegration Bollinger"]);
     const hi=Math.max(...c.slice(k-20,k).map((x:any)=>x.high)),lo=Math.min(...c.slice(k-20,k).map((x:any)=>x.low));
     add("Donchian Breakout",v[k]>hi?"long":v[k]<lo?"short":null,["Cassure Donchian 20"]);
