@@ -52,7 +52,7 @@ app = FastAPI(
 
 origins = [value.strip() for value in os.getenv(
     "ALLOWED_ORIGINS",
-    "https://deriv-intelligence-trading-albatroce.vercel.app",
+    "https://deriv-intelligence-trading.vercel.app,https://deriv-intelligence-trading-albatroce.vercel.app,https://deriv-intelligence-trading-git-main-albatroce.vercel.app",
 ).split(",") if value.strip()]
 app.add_middleware(
     CORSMiddleware,
