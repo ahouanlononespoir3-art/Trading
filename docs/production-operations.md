@@ -1,6 +1,6 @@
 # Production operations — Deriv Intelligence
 
-Last verified: 2026-12-27 21:10 UTC. This is an operational snapshot, not a performance claim.
+Last verified: 2026-12-27 21:11 UTC. This is an operational snapshot, not a performance claim.
 
 ## Architecture
 
@@ -25,13 +25,13 @@ Last verified: 2026-12-27 21:10 UTC. This is an operational snapshot, not a perf
 
 ## Verified operational snapshot
 
-At 2026-12-27 21:10 UTC (scanner version 8 and repeated-walk-forward frontend release):
+At 2026-12-27 21:11 UTC (scanner version 8 and repeated-walk-forward frontend release):
 
 - The database cron job `deriv-intelligence-automatic-scan` remains active every 10 minutes.
 - Supabase Edge Function `scheduled-market-scan` remains version 8 and ACTIVE.
-- Latest completed scan verified: 21:00 UTC, scan ID `5dba16b2-3bac-4f84-bbc1-1d95309f7e33`. It completed with 20/20 markets, 100/100 history requests, 20/20 fresh tick requests, 500/500 strategy/timeframe evaluations, 0 failed tasks, 0 stale timeframes, 0 insufficient series, 0 invalid series, and 15 candidates.
-- The 21:00 scan ignored 20 malformed boundary series, all D1 (one per market), while retaining the remaining continuous and fresh D1 history. M1, M15, H1 and H4 had no invalid or insufficient series.
-- All 15 candidates from the 21:00 scan passed the geometric level checks: correct BUY/SELL orientation, positive entry/SL/TP, and reward/risk from 1.80R to 3.00R. This is level validation only, not evidence of profitability.
+- Latest completed scan verified: 21:10 UTC, scan ID `3834b5d2-f019-4e51-9a7e-5d6cb76f1a05`. It completed in 79.0 seconds with 20/20 markets, 100/100 history requests, 20/20 fresh tick requests, 500/500 strategy/timeframe evaluations, 0 failed tasks, 0 stale timeframes, 0 insufficient series, 0 invalid series, and 12 candidates.
+- The 21:10 scan ignored 20 malformed boundary series, all D1 (one per market), while retaining the remaining continuous and fresh D1 history. M1, M15, H1 and H4 had no invalid or insufficient series.
+- All 12 candidates from the 21:10 scan passed the geometric level checks: correct BUY/SELL orientation, positive entry/SL/TP, and reward/risk from 1.80R to 3.00R. This is level validation only, not evidence of profitability.
 - The production frontend is now deployed and READY on Vercel: deployment `dpl_3Q7P5uVzYjmaJijK3JaTr1uihmgT`, commit `803f3f1`. Production aliases include `https://deriv-intelligence-trading.vercel.app`. This release contains the repeated walk-forward Laboratory, configurable R-equivalent costs, gap-aware stop fills, net metrics, and Wilson interval display.
 - GitHub main CI for commit `803f3f1` completed successfully: Deno type-check, engine/backtest tests, Python collector tests, and Next.js production build all passed.
 - The Vercel runtime-error aggregation returned no errors in the last-hour check. This is an aggregate check, not a browser end-to-end test.
