@@ -63,3 +63,17 @@
 .tradingViewFrame.advancedTradingViewFrame .tradingViewAttribution{padding:9px 12px}
 @media(max-width:900px){.tradingViewFrame.advancedTradingViewFrame{height:700px;padding:8px;margin:14px 0 18px}}
 @media(max-width:700px){.tradingViewFrame.advancedTradingViewFrame{height:650px;padding:5px;margin:12px 0 16px;border-radius:10px}.tradingViewFrame.advancedTradingViewFrame iframe{border-radius:6px}}
+
+
+/* Chart workspace spacing and responsive breathing room */
+.marketGrid{gap:18px}
+.marketGrid>.panel{min-width:0;padding:20px}
+.chart.candleChart{height:430px;margin:18px 0 20px;padding:12px;box-sizing:border-box;border-radius:12px;background:#0a121a;border:1px solid #344451}
+.chart.candleChart svg{width:100%;height:100%;padding:0;border-radius:7px;background:#0b141c}
+.tradingViewFrame.advancedTradingViewFrame{display:flex;flex-direction:column;gap:0;height:780px;padding:10px;box-sizing:border-box;margin:20px 0 24px;overflow:hidden}
+.tradingViewFrame.advancedTradingViewFrame iframe{display:block;flex:1 1 auto;width:100%;height:auto;min-height:0;border:0}
+.tradingViewFrame.advancedTradingViewFrame .tradingViewAttribution{flex:0 0 auto;min-height:38px;padding:8px 12px;justify-content:space-between;flex-wrap:wrap}
+.tradingViewAttribution .fullTradingViewLink{color:#9ce9bd;font-weight:700;text-decoration:none;border:1px solid #386d53;border-radius:6px;padding:7px 10px}
+.tradingViewAttribution .fullTradingViewLink:hover{background:#173426}
+@media(max-width:900px){.marketGrid{gap:12px}.marketGrid>.panel{padding:15px}.chart.candleChart{height:380px}}
+@media(max-width:700px){.marketGrid{grid-template-columns:minmax(0,1fr);gap:12px}.marketGrid>.panel{padding:13px}.chart.candleChart{height:330px;padding:8px;margin:13px 0 16px}.tradingViewFrame.advancedTradingViewFrame{height:690px;padding:6px;margin:14px 0 18px}.tradingViewFrame.advancedTradingViewFrame .tradingViewAttribution{justify-content:center;gap:8px}.tradingViewAttribution .fullTradingViewLink{width:100%;text-align:center}}
