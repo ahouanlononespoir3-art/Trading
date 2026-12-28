@@ -134,6 +134,7 @@ export default function QuantTerminal(){
   const chartRequest=useRef(9000);
   const historyRequestMapRef=useRef<Map<number,UniverseScanTask>>(new Map());
   const historyQueueRef=useRef<UniverseScanTask[]>([]);
+  const tickSubscribedRef=useRef<Set<string>>(new Set());
   const historyReqIdRef=useRef(20000);
   const historyTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
   const timeframeRef=useRef(timeframe);
@@ -162,7 +163,7 @@ export default function QuantTerminal(){
         const ordered=[...preferred.map(name=>all.find((s:any)=>String(s.display_name||s.underlying_symbol_name)===name)).filter(Boolean),...all].filter((s:any,i,a)=>a.findIndex((x:any)=>(x.underlying_symbol||x.symbol)===(s.underlying_symbol||s.symbol))===i);
         const mapped:Market[]=ordered.map((s:any)=>({symbol:String(s.underlying_symbol||s.symbol),name:String(s.display_name||s.underlying_symbol_name||s.symbol),category:String(s.market_display_name||s.market||"Autres"),price:null,previous:null,epoch:null,ticks:0,candles:[]}));
         if(disposed)return;setMarkets(mapped);marketsRef.current=mapped;
-        if(mapped.length){setSelected(mapped[0].symbol);selectedRef.current=mapped[0].symbol;ws.send(JSON.stringify({ticks:mapped[0].symbol,subscribe:1,req_id:100}));setUniverseResults([]);setUniverseProgress({completed:0,total:mapped.length,failed:0});setUniverseVersion(v=>v+1);setNotice(mapped.length+" marchés Deriv disponibles reconnus dans le catalogue. Le scan multi-marchés va démarrer.");}
+        if(mapped.length){setSelected(mapped[0].symbol);selectedRef.current=mapped[0].symbol;ws.send(JSON.stringify({ticks:mapped[0].symbol,subscribe:1,req_id:100}));tickSubscribedRef.current.add(mapped[0].symbol);setUniverseResults([]);setUniverseProgress({completed:0,total:mapped.length,failed:0});setUniverseVersion(v=>v+1);setNotice(mapped.length+" marchés Deriv disponibles reconnus dans le catalogue. Le scan multi-marchés va démarrer.");}
         else setNotice("Aucun marché synthétique reconnu dans le catalogue reçu.");
       }
       if(msg.msg_type==="tick"&&msg.tick){
@@ -190,7 +191,7 @@ export default function QuantTerminal(){
       if(!socket.current||socket.current.readyState!==WebSocket.OPEN)return;
       const id=++chartRequest.current;
       setHistoryReceivedAt(null);
-      socket.current.send(JSON.stringify({ticks:selected,subscribe:1,req_id:++historyReqIdRef.current}));
+      if(!tickSubscribedRef.current.has(selected)){socket.current.send(JSON.stringify({ticks:selected,subscribe:1,req_id:++historyReqIdRef.current}));tickSubscribedRef.current.add(selected);}
       socket.current.send(JSON.stringify({ticks_history:selected,end:"latest",count:1000,style:"candles",granularity:timeframe,req_id:id}));
     };
     refreshHistory();
