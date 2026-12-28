@@ -77,7 +77,7 @@ function NeuralNetworkInspector({ result }: NeuralNetworkInspectorProps) {
       {values.slice(0,3).map((layerValues,layer)=>values[layer+1].map((_,nextIndex)=>layerValues.map((__,index)=>{
         const a=nodes.find(n=>n.layer===layer&&n.index===index),b=nodes.find(n=>n.layer===layer+1&&n.index===nextIndex);
         const weight=result.layerParameters?.[layer]?.weights[nextIndex]?.[index]??0;
-        return a&&b?<line key={layer+"-"+index+"-"+nextIndex} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={weight>=0?colors[layer]:"#f08d8d"} strokeOpacity={Math.min(.82,.13+Math.abs(weight)*.2)} strokeWidth={Math.min(3,.55+Math.abs(weight)*.5}><title>Poids {weight.toFixed(5)} · {weight>=0?"positif":"négatif"}</title></line>:null;
+        return a&&b?<g key={layer+"-"+index+"-"+nextIndex}><line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={weight>=0?colors[layer]:"#f08d8d"} strokeOpacity={Math.min(.82,.13+Math.abs(weight)*.2)} strokeWidth={Math.min(3,.55+Math.abs(weight)*.5}/><title>Poids {weight.toFixed(5)} · {weight>=0?"positif":"négatif"}</title></g>:null;
       })))}
       {nodes.slice().sort((a,b)=>a.depth-b.depth).map(n=><g key={n.layer+"-"+n.index} data-neuron={n.layer+":"+n.index} role="button" tabIndex={0} aria-label={layerNames[n.layer]+" neurone "+(n.index+1)+", activation "+n.value.toFixed(4)} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();setSelected({layer:n.layer,index:n.index});}}} style={{cursor:"pointer"}}>
         <circle cx={n.x} cy={n.y} r={n.r+5} fill={colors[n.layer]} opacity={selected?.layer===n.layer&&selected?.index===n.index?".24":".08"}/>
