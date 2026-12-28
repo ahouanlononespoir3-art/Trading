@@ -490,3 +490,11 @@ test("journal accepts a correctly calculated target result and keeps terminal st
   assert.equal(attemptedRewrite[0].status, "TP_HIT");
   assert.deepEqual(parseJournal(JSON.stringify(won)), won);
 });
+
+
+test("trade resolver refuses null candle rows without throwing", () => {
+  const c = candidate("R_100", "ema-pullback");
+  const result = resolveTradeOutcome(c, [null as never], 1100);
+  assert.equal(result.status, "OPEN");
+  if (result.status === "OPEN") assert.ok(result.note?.includes("Horodatage"));
+});
