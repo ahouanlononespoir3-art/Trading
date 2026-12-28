@@ -29,7 +29,7 @@ export function resolveTradeOutcome(candidate: CandidateSignal, candles: MarketC
 
   const firstFullyClosedStart = (Math.floor(createdAt / timeframeSeconds) + 1) * timeframeSeconds;
   for (const candle of candles) {
-    if (!Number.isSafeInteger(candle.epoch) || candle.epoch <= 0 ||
+    if (!candle || typeof candle !== "object" || !Number.isSafeInteger(candle.epoch) || candle.epoch <= 0 ||
         candle.epoch % timeframeSeconds !== 0) {
       return { status: "OPEN", checkedThrough: firstFullyClosedStart, note: "Horodatage de bougie invalide ou non aligné. Résultat non confirmé." };
     }
