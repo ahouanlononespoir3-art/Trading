@@ -150,7 +150,10 @@ export function runNeuralResearch(candles: MarketCandle[]): NeuralResearchResult
   const baseline = test.reduce((sum, row) => sum + (prevalence - row.y) ** 2, 0) / test.length;
   const accuracy = normalizedTest.reduce((sum, row) => sum + (Number(predict(best, row.x) >= .5) === row.y ? 1 : 0), 0) / test.length * 100;
   const improvement = baseline > 0 ? (baseline - brier) / baseline * 100 : null;
-  const last = samples[samples.length - 1].x.map((v, i) => (v - means[i]) / scales[i]);
+  // Inspect the newest closed candle, not the penultimate labeled sample.
+  const latestFeatures = features(candles, candles.length - 1);
+  if (latestFeatures.some(value => !Number.isFinite(value))) return { ...base, status: "INSUFFICIENT_DATA" };
+  const last = latestFeatures.map((v, i) => (v - means[i]) / scales[i]);
   return {
     status: "COMPLETED", ...base, trainSamples: train.length, validationSamples: validation.length, testSamples: test.length,
     brierScore: brier, baselineBrierScore: baseline, accuracyPercent: accuracy,
