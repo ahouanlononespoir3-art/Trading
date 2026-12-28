@@ -33,7 +33,9 @@ export default function QuantTerminal(){
   const [lastUpdate,setLastUpdate]=useState<number|null>(null);
   const [scanBusy,setScanBusy]=useState(false);
   const [backtest,setBacktest]=useState<WalkForwardBacktestResult|null>(null);
-  const [backtestBusy,setBacktestBusy]=useState(false);\n  const [mlResearch,setMlResearch]=useState<QuantMlResearchResult|null>(null);\n  const [mlBusy,setMlBusy]=useState(false);
+  const [backtestBusy,setBacktestBusy]=useState(false);
+  const [mlResearch,setMlResearch]=useState<QuantMlResearchResult|null>(null);
+  const [mlBusy,setMlBusy]=useState(false);
   const [accountEquity,setAccountEquity]=useState(1000);
   const [tradeRiskPercent,setTradeRiskPercent]=useState(0.5);
   const [maxPortfolioRiskPercent,setMaxPortfolioRiskPercent]=useState(2);
@@ -114,7 +116,14 @@ export default function QuantTerminal(){
   const candidates=evaluations.filter(x=>x.candidate);
   const riskCandidates=candidates.flatMap(item=>item.candidate?[item.candidate]:[]);
   const portfolioRisk=useMemo(()=>buildPortfolioRiskPlan({equity:accountEquity,perTradeRiskPercent:tradeRiskPercent,maxPortfolioRiskPercent,candidates:riskCandidates}),[accountEquity,tradeRiskPercent,maxPortfolioRiskPercent,riskCandidates]);
-  const runMlResearch=useCallback(()=>{\n    if(closedCandles.length<250){setNotice("Recherche ML indisponible : 250 bougies clôturées minimum.");return}\n    setMlBusy(true);\n    const result=runQuantMlResearch(closedCandles);\n    setMlResearch(result);setMlBusy(false);\n    setNotice(result.approvedForResearch?"Modèle quantitatif accepté pour recherche uniquement ; il ne modifie pas les signaux.":"Modèle non approuvé : baseline non dépassée ou échantillon insuffisant.");\n  },[closedCandles]);\n  const runBacktest=useCallback(()=>{
+  const runMlResearch=useCallback(()=>{
+    if(closedCandles.length<250){setNotice("Recherche ML indisponible : 250 bougies clôturées minimum.");return}
+    setMlBusy(true);
+    const result=runQuantMlResearch(closedCandles);
+    setMlResearch(result);setMlBusy(false);
+    setNotice(result.approvedForResearch?"Modèle quantitatif accepté pour recherche uniquement ; il ne modifie pas les signaux.":"Modèle non approuvé : baseline non dépassée ou échantillon insuffisant.");
+  },[closedCandles]);
+  const runBacktest=useCallback(()=>{
     if(!active||closedCandles.length<150){setNotice("Backtest indisponible : au moins 150 bougies clôturées continues sont nécessaires.");return}
     setBacktestBusy(true);
     const result=runWalkForwardBacktest({symbol:active.symbol,displayName:active.name,timeframeSeconds:timeframe,candles:closedCandles,warmupFraction:0.5,foldCount:5,minimumCandles:150,costs:{spreadR:spreadCostR,slippageRPerSide,commissionRPerSide:commissionCostRPerSide}});
