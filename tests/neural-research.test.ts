@@ -17,14 +17,14 @@ test("neural research refuses insufficient history",()=>{
 test("neural research trains an MLP and reports untouched chronological test metrics",()=>{
  const result=runNeuralResearch(candles());
  assert.equal(result.status,"COMPLETED");
- assert.deepEqual(result.architecture,[6,8,4,1]);
+ assert.deepEqual(result.architecture,[6,16,12,8,1]);
  assert.ok(result.trainSamples>=120&&result.validationSamples>=40&&result.testSamples>=40);
  assert.ok(result.brierScore!==null&&result.brierScore>=0&&result.brierScore<=1);
- assert.equal(result.hiddenNeuronActivations?.length,8);
+ assert.equal(result.hiddenNeuronActivations?.length,16);
  assert.ok(result.hiddenNeuronActivations?.every(Number.isFinite));
- assert.deepEqual(result.layerActivations?.map(layer=>layer.length),[6,8,4,1]);
+ assert.deepEqual(result.layerActivations?.map(layer=>layer.length),[6,16,12,8,1]);
  assert.ok(result.layerActivations?.flat().every(Number.isFinite));
- assert.deepEqual(result.layerParameters?.map(layer=>[layer.weights.length,layer.weights[0].length]),[[8,6],[4,8],[1,4]]);
+ assert.deepEqual(result.layerParameters?.map(layer=>[layer.weights.length,layer.weights[0].length]),[[16,6],[12,16],[8,12],[1,8]]);
  assert.ok(result.layerParameters?.every(layer=>layer.biases.every(Number.isFinite)&&layer.weights.flat().every(Number.isFinite)));
  assert.equal(result.approvedForResearch,(result.relativeBrierImprovementPercent??-Infinity)>=2);
 });
@@ -34,7 +34,7 @@ test("neural inspector activations use the newest closed candle",()=>{
  changed[changed.length-1].close+=.12;
  changed[changed.length-1].high=Math.max(changed[changed.length-1].high,changed[changed.length-1].close);
  const second=runNeuralResearch(changed);
- assert.deepEqual(first.architecture,[6,8,4,1]);
+ assert.deepEqual(first.architecture,[6,16,12,8,1]);
  assert.notDeepEqual(second.layerActivations?.[0],first.layerActivations?.[0]);
 });
 test("neural research rejects non-finite derived features",()=>{
