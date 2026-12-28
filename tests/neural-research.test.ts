@@ -22,7 +22,7 @@ test("neural research trains an MLP and reports untouched chronological test met
  assert.ok(result.brierScore!==null&&result.brierScore>=0&&result.brierScore<=1);
  assert.equal(result.hiddenNeuronActivations?.length,8);
  assert.ok(result.hiddenNeuronActivations?.every(Number.isFinite));
- assert.equal(result.approvedForResearch,(result.relativeBrierImprovementPercent??-Infinity)>=2);
+ assert.deepEqual(result.layerActivations?.map(layer=>layer.length),[6,8,4,1]);\n assert.ok(result.layerActivations?.flat().every(Number.isFinite));\n assert.equal(result.approvedForResearch,(result.relativeBrierImprovementPercent??-Infinity)>=2);
 });
 test("neural research rejects malformed candles and duplicate timestamps",()=>{
  const malformed=candles();malformed[80].low=999;
