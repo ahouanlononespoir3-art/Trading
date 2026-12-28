@@ -418,3 +418,83 @@ test("risk model rejects a structural stop wider than three ATR", () => {
   }));
   assert.equal(calculateRiskLevels(candles, 100, "BUY", 1), null);
 });
+
+
+test("journal parser rejects structurally corrupt candidates and impossible outcomes", () => {
+  const c = candidate("R_100", "ema-pullback");
+  const valid = recordCandidate([], c)[0];
+  const malformedCandidate = {
+    ...valid,
+    candidate: { ...valid.candidate, entry: Number.NaN },
+  };
+  const impossibleWin = {
+    ...valid,
+    status: "TP_HIT",
+    outcome: { status: "TP_HIT", exitPrice: -1, exitEpoch: 1080, resultR: 1 },
+    updatedAt: 1080,
+  };
+  const mismatchedCreation = { ...valid, createdAt: valid.createdAt + 1 };
+  const validSecond = { ...valid, id: "valid-second", candidate: { ...valid.candidate, id: "valid-second" } };
+  const parsed = parseJournal(JSON.stringify([
+    malformedCandidate, impossibleWin, mismatchedCreation, valid, validSecond, validSecond,
+  ]));
+  assert.deepEqual(parsed.map(item => item.id), [valid.id, "valid-second"]);
+});
+
+test("journal refuses invalid outcome updates and stale update timestamps", () => {
+  const c = candidate("R_100", "ema-pullback");
+  const opened = recordCandidate([], c);
+  const invalid = updateJournalOutcome(
+    opened, c.id, { status: "TP_HIT", exitPrice: -1, exitEpoch: 1080, resultR: 1 }, 1080,
+  );
+  assert.equal(invalid[0].status, "OPEN");
+  const stale = updateJournalOutcome(
+    opened, c.id, { status: "TP_HIT", exitPrice: 101, exitEpoch: 1080, resultR: 1 }, 980,
+  );
+  assert.equal(stale[0].status, "OPEN");
+});
+
+
+test("journal rejects candidate risk mismatches and outcomes unrelated to its levels", () => {
+  const c = candidate("R_100", "ema-pullback");
+  const opened = recordCandidate([], c);
+  const wrongRisk = { ...c, riskDistance: 2 };
+  assert.equal(recordCandidate([], wrongRisk).length, 0);
+
+  const wrongTarget = updateJournalOutcome(
+    opened, c.id, { status: "TP_HIT", exitPrice: 102, exitEpoch: 1080, resultR: 2 }, 1080,
+  );
+  assert.equal(wrongTarget[0].status, "OPEN");
+
+  const wrongReturn = updateJournalOutcome(
+    opened, c.id, { status: "TP_HIT", exitPrice: 101, exitEpoch: 1080, resultR: 0.5 }, 1080,
+  );
+  assert.equal(wrongReturn[0].status, "OPEN");
+
+  const earlyExpiry = updateJournalOutcome(
+    opened, c.id, { status: "EXPIRED", checkedThrough: 1100 }, 1100,
+  );
+  assert.equal(earlyExpiry[0].status, "OPEN");
+});
+
+test("journal accepts a correctly calculated target result and keeps terminal states immutable", () => {
+  const c = candidate("R_100", "ema-pullback");
+  const opened = recordCandidate([], c);
+  const won = updateJournalOutcome(
+    opened, c.id, { status: "TP_HIT", exitPrice: c.takeProfit, exitEpoch: 1080, resultR: 1 }, 1081,
+  );
+  assert.equal(won[0].status, "TP_HIT");
+  const attemptedRewrite = updateJournalOutcome(
+    won, c.id, { status: "SL_HIT", exitPrice: 99, exitEpoch: 1080, resultR: -1 }, 1082,
+  );
+  assert.equal(attemptedRewrite[0].status, "TP_HIT");
+  assert.deepEqual(parseJournal(JSON.stringify(won)), won);
+});
+
+
+test("trade resolver refuses null candle rows without throwing", () => {
+  const c = candidate("R_100", "ema-pullback");
+  const result = resolveTradeOutcome(c, [null as never], 1100);
+  assert.equal(result.status, "OPEN");
+  if (result.status === "OPEN") assert.ok(result.note?.includes("Horodatage"));
+});

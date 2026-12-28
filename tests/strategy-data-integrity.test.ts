@@ -54,3 +54,12 @@ test("strategy engine rejects non-positive candle lows", () => {
   assert.ok(result.every(item => item.candidate === null));
   assert.ok(result.every(item => item.reason.includes("OHLC invalide")));
 });
+
+
+test("strategy engine rejects null candle rows without throwing", () => {
+  const candles = snapshot().candles.map(c => ({ ...c }));
+  (candles as unknown[])[12] = null;
+  const result = evaluateStrategies(snapshot({ candles }), 10_000);
+  assert.ok(result.every(item => item.candidate === null));
+  assert.ok(result.every(item => item.reason.includes("OHLC invalide")));
+});

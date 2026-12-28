@@ -154,7 +154,7 @@ export function runWalkForwardBacktest(input: {
   const costValues = [costs.spreadR, costs.slippageRPerSide, costs.commissionRPerSide];
   const invalid = !symbol || !displayName || !Number.isSafeInteger(timeframeSeconds) || timeframeSeconds <= 0 ||
     !Array.isArray(candles) || candles.some((c, i) =>
-      !Number.isSafeInteger(c.epoch) || c.epoch <= 0 || c.epoch % timeframeSeconds !== 0 ||
+      !c || typeof c !== "object" || !Number.isSafeInteger(c.epoch) || c.epoch <= 0 || c.epoch % timeframeSeconds !== 0 ||
       ![c.open, c.high, c.low, c.close].every(Number.isFinite) ||
       c.open <= 0 || c.close <= 0 || c.low <= 0 ||
       c.high < Math.max(c.open, c.close, c.low) ||

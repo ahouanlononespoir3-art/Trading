@@ -105,7 +105,7 @@ export function evaluateStrategies(snapshot: MarketSnapshot, now = Math.floor(Da
   // Silently filtering malformed rows could hide a broken feed or duplicate timestamps.
   for (let i = 0; i < snapshot.candles.length; i++) {
     const c = snapshot.candles[i];
-    if (!Number.isSafeInteger(c.epoch) || c.epoch <= 0 ||
+    if (!c || typeof c !== "object" || !Number.isSafeInteger(c.epoch) || c.epoch <= 0 ||
         ![c.open, c.high, c.low, c.close].every(Number.isFinite) ||
         c.open <= 0 || c.close <= 0 || c.low <= 0 ||
         c.high < Math.max(c.open, c.close, c.low) || c.low > Math.min(c.open, c.close, c.high)) {

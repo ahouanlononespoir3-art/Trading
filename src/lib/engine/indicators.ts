@@ -1,7 +1,29 @@
 import type { MarketCandle } from "./types";
 
+function assertPeriod(period: number, name: string): void {
+  if (!Number.isSafeInteger(period) || period < 1) {
+    throw new Error(`La période ${name} doit être un entier positif.`);
+  }
+}
+
+function assertFiniteSeries(values: number[], name: string): void {
+  if (!Array.isArray(values) || values.some(value => !Number.isFinite(value))) {
+    throw new Error(`La série ${name} contient des valeurs invalides.`);
+  }
+}
+
+function assertCandles(candles: MarketCandle[], name: string): void {
+  if (!Array.isArray(candles) || candles.some(c =>
+    !c || ![c.high, c.low, c.close].every(Number.isFinite) ||
+    c.low <= 0 || c.close <= 0 || c.high < Math.max(c.low, c.close)
+  )) {
+    throw new Error(`Les bougies ${name} contiennent des valeurs OHLC invalides.`);
+  }
+}
+
 export function ema(values: number[], period: number): number[] {
-  if (period < 1) throw new Error("La période EMA doit être positive.");
+  assertPeriod(period, "EMA");
+  assertFiniteSeries(values, "EMA");
   const out = Array<number>(values.length).fill(Number.NaN);
   if (values.length < period) return out;
   const alpha = 2 / (period + 1);
@@ -15,6 +37,8 @@ export function ema(values: number[], period: number): number[] {
 }
 
 export function rsi(values: number[], period = 14): number[] {
+  assertPeriod(period, "RSI");
+  assertFiniteSeries(values, "RSI");
   const out = Array<number>(values.length).fill(Number.NaN);
   if (values.length <= period) return out;
   let gains = 0, losses = 0;
@@ -35,6 +59,8 @@ export function rsi(values: number[], period = 14): number[] {
 }
 
 export function atr(candles: MarketCandle[], period = 14): number[] {
+  assertPeriod(period, "ATR");
+  assertCandles(candles, "ATR");
   const tr = candles.map((c, i) => {
     if (i === 0) return c.high - c.low;
     const prev = candles[i - 1].close;
@@ -52,6 +78,11 @@ export function atr(candles: MarketCandle[], period = 14): number[] {
 }
 
 export function bollinger(values: number[], period = 20, deviations = 2) {
+  assertPeriod(period, "Bollinger");
+  assertFiniteSeries(values, "Bollinger");
+  if (!Number.isFinite(deviations) || deviations < 0) {
+    throw new Error("Les écarts-types Bollinger doivent être positifs ou nuls.");
+  }
   const middle = Array<number>(values.length).fill(Number.NaN);
   const upper = [...middle], lower = [...middle];
   for (let i = period - 1; i < values.length; i++) {
@@ -65,6 +96,8 @@ export function bollinger(values: number[], period = 20, deviations = 2) {
 }
 
 export function donchian(candles: MarketCandle[], period = 20) {
+  assertPeriod(period, "Donchian");
+  assertCandles(candles, "Donchian");
   const high = Array<number>(candles.length).fill(Number.NaN);
   const low = [...high];
   for (let i = period; i < candles.length; i++) {
