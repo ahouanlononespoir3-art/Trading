@@ -56,7 +56,7 @@ export default function Home(){
   if(!activeSocket||activeSocket.readyState!==WebSocket.OPEN){batch.errors++;batch.completed++;batch.remaining--;sendNextAnalysisTask();return}
   const reqId=++analysisRequestId.current;pendingAnalysisRef.current.set(reqId,task);
   setAnalysisProgress(`${batch.completed}/${batch.total} historiques · ${task.displayName} · ${task.timeframeLabel}`);
-  activeSocket.send(JSON.stringify({ticks_history:task.symbol,end:"latest",count:300,style:"candles",granularity:task.timeframeSeconds,req_id:reqId}));
+  try{activeSocket.send(JSON.stringify({ticks_history:task.symbol,end:"latest",count:300,style:"candles",granularity:task.timeframeSeconds,req_id:reqId}))}catch{pendingAnalysisRef.current.delete(reqId);const current=analysisBatchRef.current;if(current){current.errors++;current.completed++;current.remaining--;sendNextAnalysisTask()}}
  };
  const finishAnalysisResponse=(reqId:number,candles?:Candle[])=>{
   const pending=pendingAnalysisRef.current.get(reqId);if(!pending)return false;
