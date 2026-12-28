@@ -91,7 +91,7 @@ export function replayPaperCandidates(input: {
       if (exit!==undefined) {
         const grossR=(candidate.direction==="BUY"?exit-candidate.entry:candidate.entry-exit)/candidate.riskDistance;
         const netR=grossR-costsR;
-        trades.push({candidateId:candidate.id,symbol:candidate.symbol,strategyId:candidate.strategyId,direction:candidate.direction,entry:candidate.entry,exit,entryEpoch:candle.epoch,exitEpoch:candle.epoch,grossR,costsR,netR,outcome:netR>1e-9?"WIN":netR< -1e-9?"LOSS":"BREAKEVEN",exitReason:reason!});
+        trades.push({candidateId:candidate.id,symbol:candidate.symbol,strategyId:candidate.strategyId,direction:candidate.direction,entry:candidate.entry,exit,entryEpoch:entryCandleEpoch!,exitEpoch:candle.epoch,grossR,costsR,netR,outcome:netR>1e-9?"WIN":netR< -1e-9?"LOSS":"BREAKEVEN",exitReason:reason!});
         closed=true; break;
       }
     }
