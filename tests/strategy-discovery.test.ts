@@ -36,6 +36,14 @@ test("final holdout prices cannot change discovery or validation selection",()=>
   assert.equal(a.leaderboard[0]?.id,b.leaderboard[0]?.id);
   assert.deepEqual(a.leaderboard[0]?.validation,b.leaderboard[0]?.validation);
 });
+test("session gaps are accepted when candle timestamps remain ordered and aligned",()=>{
+  const history=candles();
+  for(let i=500;i<history.length;i++)history[i].epoch+=2*60*60;
+  assert.equal(discoverStrategies({symbol:"EURUSD",timeframeSeconds:60,candles:history}).status,"COMPLETED");
+  const unordered=candles(); unordered[500].epoch=unordered[499].epoch;
+  assert.equal(discoverStrategies({symbol:"EURUSD",timeframeSeconds:60,candles:unordered}).status,"INSUFFICIENT_DATA");
+});
+
 test("invalid costs and minimum trade requirements are rejected",()=>{
   const history=candles();
   assert.equal(discoverStrategies({symbol:"R_100",timeframeSeconds:60,candles:history,costR:-1}).status,"INVALID_INPUT");
