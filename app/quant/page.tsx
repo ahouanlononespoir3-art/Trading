@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import { evaluateStrategies } from "../../src/lib/engine/strategies";
 import type { MarketCandle, StrategyEvaluation } from "../../src/lib/engine/types";
@@ -47,11 +47,11 @@ function NeuralNetworkInspector({ result }: NeuralNetworkInspectorProps) {
   },[values,rotation]);
   const selectedNode=selected?nodes.find(n=>n.layer===selected.layer&&n.index===selected.index):null;
   const colors=["#72b9ee","#55d9ae","#b99af5","#f4c36e"];
-  const onPointerDown=(event:React.PointerEvent<SVGSVGElement>)=>{
+  const onPointerDown=(event:ReactPointerEvent<SVGSVGElement>)=>{
     drag.current={x:event.clientX,y:event.clientY,rx:rotation.x,ry:rotation.y};moved.current=false;
     event.currentTarget.setPointerCapture(event.pointerId);
   };
-  const onPointerMove=(event:React.PointerEvent<SVGSVGElement>)=>{
+  const onPointerMove=(event:ReactPointerEvent<SVGSVGElement>)=>{
     if(!drag.current)return;
     const dx=event.clientX-drag.current.x,dy=event.clientY-drag.current.y;
     if(Math.abs(dx)+Math.abs(dy)>3)moved.current=true;
