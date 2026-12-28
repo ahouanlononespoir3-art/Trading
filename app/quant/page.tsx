@@ -21,6 +21,7 @@ const NODE_INFO:Record<NodeKey,{title:string;detail:string;status:string}> = {
 const fmt=(n:number|null)=>n===null?"—":n.toLocaleString("fr-FR",{maximumFractionDigits:5});
 
 export default function QuantTerminal(){
+  const [timeframe,setTimeframe]=useState(60);
   const [markets,setMarkets]=useState<Market[]>([]);
   const [selected,setSelected]=useState("");
   const [connection,setConnection]=useState("CONNEXION…");
