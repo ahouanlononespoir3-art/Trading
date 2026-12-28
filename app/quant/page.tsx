@@ -61,18 +61,19 @@ function NeuralNetworkInspector({ result }: NeuralNetworkInspectorProps) {
   };
   const onPointerUp=()=>{drag.current=null;};
   return <div className="neural-3d-wrap">
-    <div className="neural-3d-toolbar"><span>RÉSEAU VIVANT · 19 NEURONES · 84 CONNEXIONS</span><button type="button" onClick={()=>{setRotation({x:-0.12,y:0.28});setSelected({layer:1,index:0});}}>RÉINITIALISER LA VUE</button></div>
+    <div className="neural-3d-toolbar"><span>RÉSEAU ENTRAÎNÉ · 19 NEURONES · 84 CONNEXIONS</span><button type="button" onClick={()=>{setRotation({x:-0.12,y:0.28});setSelected({layer:1,index:0});}}>RÉINITIALISER LA VUE</button></div>
     <svg className="neural-3d-canvas" viewBox="0 0 900 340" role="group" aria-label="Réseau neuronal 3D interactif. Faire glisser pour tourner et cliquer sur un neurone pour l'inspecter." onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
       <defs><radialGradient id="neural-bg"><stop offset="0%" stopColor="#1b3735"/><stop offset="100%" stopColor="#0a141c"/></radialGradient></defs>
       <rect x="0" y="0" width="900" height="340" rx="14" fill="url(#neural-bg)"/>
       {values.slice(0,3).map((layerValues,layer)=>values[layer+1].map((_,nextIndex)=>layerValues.map((__,index)=>{
         const a=nodes.find(n=>n.layer===layer&&n.index===index),b=nodes.find(n=>n.layer===layer+1&&n.index===nextIndex);
-        return a&&b?<line key={layer+"-"+index+"-"+nextIndex} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={colors[layer]} strokeOpacity=".19" strokeWidth="1.1"/>:null;
+        const weight=result.layerParameters?.[layer]?.weights[nextIndex]?.[index]??0;
+        return a&&b?<line key={layer+"-"+index+"-"+nextIndex} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={weight>=0?colors[layer]:"#f08d8d"} strokeOpacity={Math.min(.82,.13+Math.abs(weight)*.2)} strokeWidth={Math.min(3,.55+Math.abs(weight)*.5}><title>Poids {weight.toFixed(5)} · {weight>=0?"positif":"négatif"}</title></line>:null;
       })))}
       {nodes.slice().sort((a,b)=>a.depth-b.depth).map(n=><g key={n.layer+"-"+n.index} role="button" tabIndex={0} aria-label={layerNames[n.layer]+" neurone "+(n.index+1)+", activation "+n.value.toFixed(4)} onClick={()=>{if(!moved.current)setSelected({layer:n.layer,index:n.index});}} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();setSelected({layer:n.layer,index:n.index});}}} style={{cursor:"pointer"}}>
         <circle cx={n.x} cy={n.y} r={n.r+5} fill={colors[n.layer]} opacity={selected?.layer===n.layer&&selected?.index===n.index?".24":".08"}/>
         <circle cx={n.x} cy={n.y} r={n.r} fill={colors[n.layer]} stroke={selected?.layer===n.layer&&selected?.index===n.index?"#ffffff":"#d8fff1"} strokeWidth={selected?.layer===n.layer&&selected?.index===n.index?2.5:1}/>
-        <text x={n.x} y={n.y+3.5} textAnchor="middle" fill="#07131a" fontSize="9" fontWeight="800">{n.index+1}</text>
+        <text x={n.x} y={n.y+3.5} textAnchor="middle" fill="#07131a" fontSize="9" fontWeight="800">{n.index+1}</text><title>{layerNames[n.layer]} · neurone {n.index+1} · activation {n.value.toFixed(5)}</title>
       </g>)}
       {layerNames.map((name,i)=><text key={name} x={450+(i-1.5)*205} y="318" textAnchor="middle" fill={colors[i]} fontSize="10" fontWeight="700" letterSpacing="1.2">{name}</text>)}
     </svg>
