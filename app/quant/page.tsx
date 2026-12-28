@@ -186,7 +186,8 @@ export default function QuantTerminal(){
       if(!socket.current||socket.current.readyState!==WebSocket.OPEN)return;
       const id=++chartRequest.current;
       setHistoryReceivedAt(null);
-      socket.current.send(JSON.stringify({ticks_history:selected,end:"latest",count:300,style:"candles",granularity:timeframe,req_id:id}));
+      socket.current.send(JSON.stringify({ticks:selected,subscribe:1,req_id:++historyReqIdRef.current}));
+      socket.current.send(JSON.stringify({ticks_history:selected,end:"latest",count:1000,style:"candles",granularity:timeframe,req_id:id}));
     };
     refreshHistory();
     const interval=setInterval(refreshHistory,25_000);
@@ -279,7 +280,7 @@ export default function QuantTerminal(){
     <div className="quant-layout">
       <aside className="quant-sidebar">
         <section className="quant-card agent-status"><small>QUANT AGENT STATUS</small><h2 className={connection==="EN DIRECT"?"positive":""}>{connection}</h2><div className="quant-status-line"><span>Data pipeline</span><b>{markets.length?"ACTIF":"ATTENTE"}</b></div><div className="quant-status-line"><span>Execution gateway</span><b className="muted-status">DÉSACTIVÉ</b></div><div className="quant-status-line"><span>Model</span><b>Rule Engine v1</b></div><button className="quant-primary" onClick={runAnalysis} disabled={!active?.price||scanBusy}>LANCER L'ANALYSE QUANT</button><p className="quant-small-note">Recherche et simulation uniquement. Aucun ordre réel.</p></section>
-        <section className="quant-card"><div className="quant-card-heading"><h3>QUANT OVERVIEW</h3><span>SESSION</span></div>{stats.map(s=><div className="quant-metric" key={s.label}><div><small>{s.label}</small><b>{s.value}</b></div><span>{s.sub}</span></div>)}<div className="quant-progress"><i style={{width:Math.min(100,closedCandles.length/300*100)+"%"}}/></div><small className="quant-footnote">Profondeur historique : {closedCandles.length}/300 bougies M{timeframe/60}</small></section>
+        <section className="quant-card"><div className="quant-card-heading"><h3>QUANT OVERVIEW</h3><span>SESSION</span></div>{stats.map(s=><div className="quant-metric" key={s.label}><div><small>{s.label}</small><b>{s.value}</b></div><span>{s.sub}</span></div>)}<div className="quant-progress"><i style={{width:Math.min(100,closedCandles.length/1000*100)+"%"}}/></div><small className="quant-footnote">Profondeur historique : {closedCandles.length}/1 000 bougies M{timeframe/60}</small></section>
         <section className="quant-card"><h3>RESEARCH WORKSPACE</h3><div className="quant-status-line"><span>Backtesting</span><b>WALK-FORWARD</b></div><div className="quant-status-line"><span>Machine learning</span><b>À VALIDER</b></div><div className="quant-status-line"><span>Paper trading</span><b>NON ACTIVÉ</b></div><Link className="quant-secondary" href="/">Ouvrir le projet de base ↗</Link></section>
       </aside>
       <section className="quant-main">
