@@ -14,6 +14,7 @@ export type NeuralResearchResult = {
   epochsTrained: number;
   bestValidationBrier: number | null;
   hiddenNeuronActivations: number[] | null;
+  layerActivations: number[][] | null;
   limitations: string[];
 };
 
