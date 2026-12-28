@@ -43,7 +43,7 @@ const fmt=(n:number|null)=>n===null?"—":n.toLocaleString("fr-FR",{maximumFract
   const [paperBusy,setPaperBusy]=useState(false);
   const [mlResearch,setMlResearch]=useState<QuantMlResearchResult|null>(null);
   const [mlBusy,setMlBusy]=useState(false);
-=useState<StrategyDiscoveryResult|null>(null);
+  const [strategyDiscovery,setStrategyDiscovery]=useState<StrategyDiscoveryResult|null>(null);
   const [discoveryBusy,setDiscoveryBusy]=useState(false);
   const [universeResults,setUniverseResults]=useState<UniverseScanRow[]>([]);
   const [universeProgress,setUniverseProgress]=useState({completed:0,total:0,failed:0});
