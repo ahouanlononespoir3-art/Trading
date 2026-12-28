@@ -100,7 +100,7 @@ export function replayPaperCandidates(input: {
       else pending.push(candidate.id+": entrée non exécutée dans la fenêtre");
     }
   }
-  const wins=trades.filter(t=>t.netR>1e-9), losses=trades.filter(t=>t.netR< -1e-9), breakeven=trades.length-wins.length-losses.length;
+  // Portfolio drawdown must follow the actual exit chronology, not candidate input order.\n  trades.sort((a,b)=>a.exitEpoch-b.exitEpoch||a.entryEpoch-b.entryEpoch||a.candidateId.localeCompare(b.candidateId));\n  const wins=trades.filter(t=>t.netR>1e-9), losses=trades.filter(t=>t.netR< -1e-9), breakeven=trades.length-wins.length-losses.length;
   let equity=0, peak=0, maxDrawdownR=0;
   for (const trade of trades) { equity+=trade.netR; peak=Math.max(peak,equity); maxDrawdownR=Math.max(maxDrawdownR,peak-equity); }
   const grossProfit=wins.reduce((s,t)=>s+t.netR,0), grossLoss=Math.abs(losses.reduce((s,t)=>s+t.netR,0));
