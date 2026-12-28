@@ -79,3 +79,69 @@
 @media(max-width:700px){.marketGrid{grid-template-columns:minmax(0,1fr);gap:12px}.marketGrid>.panel{padding:13px}.chart.candleChart{height:330px;padding:8px;margin:13px 0 16px}.tradingViewFrame.advancedTradingViewFrame{height:690px;padding:6px;margin:14px 0 18px}.tradingViewFrame.advancedTradingViewFrame .tradingViewAttribution{justify-content:center;gap:8px}.tradingViewAttribution .fullTradingViewLink{width:100%;text-align:center}}
 
 .quant-space-link{display:flex;align-items:center;gap:10px;margin:14px 12px;padding:11px 10px;border:1px solid #38624f;border-radius:9px;background:linear-gradient(110deg,#142a24,#101e25);color:#d9eee3;text-decoration:none;transition:border-color .18s,transform .18s}.quant-space-link:hover{border-color:#6bd5a0;transform:translateY(-1px)}.quant-space-link>b{display:grid;place-items:center;width:28px;height:28px;border-left:3px solid #73d9a6;color:#83d9e5;font-size:19px}.quant-space-link>span{display:grid;gap:3px;font-size:9px;font-weight:800;letter-spacing:.5px}.quant-space-link small{font-size:7px;color:#8ba69a;font-weight:500;letter-spacing:.7px}.quant-space-link>i{margin-left:auto;font-style:normal;color:#83d9a5;font-size:14px}
+
+
+/* KRONOS / DERIV INTELLIGENCE — unified premium fintech visual system */
+:root{
+ --bg:#070a16;--panel:rgba(18,22,43,.78);--line:rgba(139,151,255,.18);
+ --text:#eef2ff;--muted:#9ba7c8;--green:#65f0d0;
+ --electric-blue:#638cff;--electric-violet:#9b70ff;--electric-cyan:#55e7f5;
+ color-scheme:dark;
+}
+html{background:#070a16;scroll-behavior:smooth}
+body{
+ background:
+  radial-gradient(ellipse at 12% 4%,rgba(81,100,255,.19),transparent 34%),
+  radial-gradient(ellipse at 88% 16%,rgba(143,75,255,.15),transparent 31%),
+  radial-gradient(ellipse at 52% 100%,rgba(40,203,224,.08),transparent 36%),
+  #070a16;
+ color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+ position:relative;isolation:isolate;
+}
+body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.18;background-image:linear-gradient(rgba(139,157,255,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(139,157,255,.055) 1px,transparent 1px);background-size:54px 54px;mask-image:linear-gradient(to bottom,black,transparent 82%)}
+button,input,select,textarea{font:inherit}
+button{transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease,background .2s ease}
+button:hover:not(:disabled){transform:translateY(-1px)}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--electric-cyan);outline-offset:3px}
+.shell{background:transparent}
+.sidebar{background:rgba(9,12,29,.84);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border-right:1px solid var(--line);box-shadow:14px 0 50px rgba(0,0,0,.14)}
+.brand>b{border:1px solid rgba(105,225,245,.55);background:linear-gradient(145deg,rgba(100,131,255,.22),rgba(155,112,255,.13));color:#8ceeff;box-shadow:0 0 28px rgba(86,154,255,.16)}
+.sidebar nav button{border:1px solid transparent;border-radius:11px;color:#aeb9dc;padding:12px}
+.sidebar nav button:hover{background:rgba(105,130,255,.09);border-color:rgba(133,151,255,.16);color:#fff}
+.sidebar nav button.active{background:linear-gradient(105deg,rgba(92,124,255,.22),rgba(158,105,255,.13));border-color:rgba(122,153,255,.34);color:#e4eaff;box-shadow:inset 0 0 22px rgba(105,129,255,.08),0 5px 22px rgba(50,76,180,.12)}
+.sidebar nav em,.plain,.greenText{color:var(--electric-cyan)!important}
+.foot{border-color:var(--line);color:#a4afd0}
+.foot i.greenDot{background:var(--electric-cyan);box-shadow:0 0 12px var(--electric-cyan)}
+header{background:rgba(10,13,31,.72);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border-bottom:1px solid var(--line)}
+header h1{letter-spacing:-.035em;font-weight:650;background:linear-gradient(100deg,#f5f7ff 8%,#aabaff 58%,#7cecff);background-clip:text;-webkit-background-clip:text;color:transparent}
+.badge{background:rgba(120,137,255,.07);border-color:rgba(143,157,255,.22);color:#c2cafa}
+.badge.online{background:rgba(72,230,204,.09);border-color:rgba(72,230,204,.34);color:#75f4df;box-shadow:0 0 18px rgba(72,230,204,.08)}
+article{max-width:1600px}
+.hero{position:relative;overflow:hidden;border:1px solid rgba(129,151,255,.28);border-radius:20px;background:linear-gradient(112deg,rgba(49,62,139,.36),rgba(74,45,132,.29) 54%,rgba(29,120,150,.2));box-shadow:0 18px 55px rgba(0,0,0,.22),inset 0 1px rgba(255,255,255,.08)}
+.hero:after{content:"";position:absolute;width:310px;height:310px;right:-100px;top:-190px;border-radius:50%;border:1px solid rgba(126,199,255,.16);box-shadow:0 0 0 28px rgba(126,199,255,.025),0 0 0 58px rgba(126,199,255,.02)}
+.hero small{color:#8fe9f7}.hero h2{font-weight:650;letter-spacing:-.035em}.hero p{color:#c1c9e5}
+.stats>div,.panel{background:linear-gradient(145deg,rgba(24,29,57,.82),rgba(14,19,40,.78));border:1px solid rgba(139,151,255,.17);border-radius:15px;box-shadow:0 12px 34px rgba(0,0,0,.18),inset 0 1px rgba(255,255,255,.045);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);transition:border-color .2s,transform .2s,box-shadow .2s}
+.stats>div:hover,.panel:hover{border-color:rgba(115,176,255,.34);box-shadow:0 15px 38px rgba(23,33,94,.2),inset 0 1px rgba(255,255,255,.06)}
+.stats b{letter-spacing:-.04em}
+.panel h3{letter-spacing:-.01em}
+.line,.quick button{border-color:rgba(139,151,255,.13)}
+.connect input,.filters input,.filters select{background:rgba(7,12,30,.78);border:1px solid rgba(137,153,255,.22);border-radius:9px;color:#edf1ff}
+.connect input:focus,.filters input:focus,.filters select:focus{border-color:#7e9cff;box-shadow:0 0 0 3px rgba(104,137,255,.12);outline:0}
+.connect button,.panel>button:not(.plain){background:linear-gradient(110deg,#6d8cff,#9b73ff 58%,#53d9eb);color:#080d20;border:1px solid rgba(213,229,255,.38);border-radius:9px;box-shadow:0 6px 22px rgba(102,119,255,.22),inset 0 1px rgba(255,255,255,.6);font-weight:800}
+.connect button:hover,.panel>button:not(.plain):hover{box-shadow:0 8px 28px rgba(111,133,255,.35),inset 0 1px rgba(255,255,255,.72)}
+.plain{color:#83eaff}
+.market.selected{background:rgba(99,137,255,.13);outline:1px solid rgba(120,155,255,.2)}
+.marketChoice{background:rgba(19,24,49,.78);border-color:rgba(135,151,255,.18);border-radius:12px;backdrop-filter:blur(12px)}
+.marketChoice.selected{border-color:#67dff0;background:linear-gradient(125deg,rgba(82,129,255,.2),rgba(83,219,235,.1));box-shadow:0 0 24px rgba(83,196,255,.1),inset 0 0 0 1px rgba(83,219,235,.18)}
+.chart,.chart.candleChart{background:#0b1021;border-color:rgba(137,153,255,.2);border-radius:13px}
+.chartModeBar,.signalTopActions,.indicatorSwitches,.indicatorPanel,.sourceNotice{background:rgba(16,22,47,.78);border-color:rgba(135,151,255,.18);border-radius:12px}
+.timeframeBar button,.drawingToolbar button,.chartViewBar button,.chartModeBar button{background:rgba(17,23,49,.9);border-color:rgba(133,151,255,.2);color:#c4ccef;border-radius:8px}
+.timeframeBar button.chosenTf,.drawingToolbar button.toolActive,.chartViewBar button.viewActive,.chartModeBar button.modeActive{background:linear-gradient(110deg,rgba(99,133,255,.28),rgba(79,218,235,.13));border-color:rgba(105,215,241,.52);color:#9df3ff;box-shadow:0 0 18px rgba(84,188,255,.1)}
+.signalTopActions button:not(.plain),.signalActions button{background:linear-gradient(110deg,#6b89ff,#9b70ff);border:1px solid rgba(211,222,255,.34);color:#fff;border-radius:8px;box-shadow:0 5px 18px rgba(100,116,255,.18)}
+.positionEditor,.positionRisk{background:rgba(13,19,42,.9);border-color:rgba(139,151,255,.19);border-radius:11px}
+.positionEditor input{background:#090f24;border-color:rgba(139,151,255,.22);border-radius:8px}
+.empty{border-color:rgba(139,151,255,.3);background:rgba(15,20,43,.36);border-radius:18px}
+.symbol{background:linear-gradient(145deg,rgba(105,139,255,.22),rgba(78,215,236,.13));color:#8ceeff}
+footer{color:#7887b2}
+@media(max-width:700px){.sidebar{background:rgba(9,12,29,.95);backdrop-filter:blur(18px)}header{padding:0 14px}.hero:after{opacity:.45}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
