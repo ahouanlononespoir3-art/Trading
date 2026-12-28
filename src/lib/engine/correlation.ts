@@ -35,7 +35,7 @@ export function analyzeMarketCorrelations(input: {
     return { status: "INVALID_INPUT", pairs: [], highlyCorrelatedPairs: [], limitations: LIMITATIONS };
   }
   const seen = new Set<string>();
-  const maps = new Map<string, Map<number, number>>();
+  const maps = new Map<string, Map<string, number>>();
   for (const item of input.series) {
     if (!item || typeof item.symbol !== "string" || !item.symbol.trim() ||
         seen.has(item.symbol) || !Array.isArray(item.candles)) {
@@ -52,9 +52,12 @@ export function analyzeMarketCorrelations(input: {
       }
       closes.set(c.epoch,c.close);
     }
-    const returns = new Map<number,number>();
+    const returns = new Map<string,number>();
     for (let i=1;i<sorted.length;i++) {
-      returns.set(sorted[i].epoch,Math.log(sorted[i].close/sorted[i-1].close));
+      // A return is identified by its exact start AND end timestamps. Matching
+      // only the end timestamp would compare different holding periods after a gap.
+      const interval = `${sorted[i-1].epoch}:${sorted[i].epoch}`;
+      returns.set(interval,Math.log(sorted[i].close/sorted[i-1].close));
     }
     maps.set(item.symbol,returns);
   }
@@ -63,7 +66,7 @@ export function analyzeMarketCorrelations(input: {
   for(let i=0;i<symbols.length;i++) for(let j=i+1;j<symbols.length;j++) {
     const left=symbols[i],right=symbols[j],a=maps.get(left)!,b=maps.get(right)!;
     const xs:number[]=[],ys:number[]=[];
-    for(const [epoch,value] of a) if(b.has(epoch)){xs.push(value);ys.push(b.get(epoch)!);}
+    for(const [interval,value] of a) if(b.has(interval)){xs.push(value);ys.push(b.get(interval)!);}
     if(xs.length<min){pairs.push({left,right,observations:xs.length,correlation:null,status:"INSUFFICIENT_DATA"});continue;}
     const mx=xs.reduce((s,v)=>s+v,0)/xs.length,my=ys.reduce((s,v)=>s+v,0)/ys.length;
     let cov=0,vx=0,vy=0;
