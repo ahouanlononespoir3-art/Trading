@@ -28,6 +28,15 @@ test("neural research trains an MLP and reports untouched chronological test met
  assert.ok(result.layerParameters?.every(layer=>layer.biases.every(Number.isFinite)&&layer.weights.flat().every(Number.isFinite)));
  assert.equal(result.approvedForResearch,(result.relativeBrierImprovementPercent??-Infinity)>=2);
 });
+test("neural inspector activations use the newest closed candle",()=>{
+ const first=runNeuralResearch(candles());
+ const changed=candles();
+ changed[changed.length-1].close+=.12;
+ changed[changed.length-1].high=Math.max(changed[changed.length-1].high,changed[changed.length-1].close);
+ const second=runNeuralResearch(changed);
+ assert.deepEqual(first.architecture,[6,8,4,1]);
+ assert.notDeepEqual(second.layerActivations?.[0],first.layerActivations?.[0]);
+});
 test("neural research rejects non-finite derived features",()=>{
  const extreme=candles();
  extreme[40].close=1e308; extreme[40].high=1e308; extreme[40].open=1e-308; extreme[40].low=1e-308;
