@@ -11,3 +11,19 @@
 .strategy-breakdown{margin-top:13px;border-top:1px solid #2c3b46;padding-top:10px}.strategy-breakdown h4{font-size:9px;letter-spacing:.8px;color:#91a5af;margin:0 0 8px}.strategy-breakdown>div{display:grid;grid-template-columns:1.5fr repeat(3,minmax(55px,auto)) minmax(55px,auto);gap:8px;align-items:center;padding:8px 7px;border-bottom:1px solid #24343e;font-size:8px;color:#9fb0b9}.strategy-breakdown b{color:#dce8ed;font-weight:600}.strategy-breakdown strong{color:#8fe0b2;text-align:right}@media(max-width:700px){.strategy-breakdown>div{grid-template-columns:1fr 1fr;gap:6px}.strategy-breakdown strong{text-align:left}}
 
 .neural-architecture{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:12px 8px;background:#0b151e;border:1px solid #2b3c47;border-radius:7px}.neural-architecture>i{font-style:normal;color:#6ed8a2;font-size:14px}.neural-layer{display:grid;justify-items:center;gap:4px;min-width:0;padding:8px 6px;border:1px solid #36515b;background:#12232b;border-radius:6px;flex:1}.neural-layer small{font-size:7px;color:#91a8b1;letter-spacing:.6px}.neural-layer b{font-size:19px;color:#8ce0b0}.neural-layer span{font-size:7px;color:#91a8b1;text-align:center}.neural-activations{margin-top:12px;padding:11px;background:#0b151e;border:1px solid #2c3b46;border-radius:7px}.neural-activations>b{font-size:8px;letter-spacing:.6px;color:#9cb4bf}.neural-activations>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 12px;margin-top:10px}.neural-activations>div>div{display:grid;grid-template-columns:22px 1fr 38px;gap:6px;align-items:center;font-size:8px;color:#a9bac3}.neural-activations i{height:5px;background:#263741;border-radius:6px;overflow:hidden}.neural-activations em{display:block;height:100%;background:#68d9a0;border-radius:6px}.neural-activations strong{text-align:right;color:#d9e7e9;font-variant-numeric:tabular-nums}@media(max-width:480px){.neural-architecture{gap:2px;padding:8px 4px}.neural-layer{padding:7px 3px}.neural-layer span{font-size:6px}.neural-architecture>i{font-size:10px}.neural-activations>div{grid-template-columns:1fr}}
+
+
+.neural-3d-wrap{margin:18px 0 12px;padding:14px;border:1px solid #29483f;border-radius:13px;background:#0a151c}
+.neural-3d-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;color:#8fb7a7;font-size:9px;font-weight:800;letter-spacing:1px}
+.neural-3d-toolbar button{border:1px solid #385d50;border-radius:7px;background:#142820;color:#b8dfcb;padding:7px 10px;font-size:9px;font-weight:700;cursor:pointer}
+.neural-3d-canvas{display:block;width:100%;max-height:360px;touch-action:none;cursor:grab;user-select:none}
+.neural-3d-canvas:active{cursor:grabbing}
+.neural-3d-canvas g:focus-visible circle{stroke:#fff;stroke-width:3}
+.neural-3d-help{margin:9px 0 12px;color:#819b91;text-align:center;font-size:9px;letter-spacing:.65px}
+.neural-neuron-detail{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:65px;padding:12px 14px;border:1px solid #29483f;border-radius:9px;background:#10211f}
+.neural-neuron-detail>div{display:grid;gap:4px}
+.neural-neuron-detail small{color:#77c9a2;font-size:9px;font-weight:800;letter-spacing:.8px}
+.neural-neuron-detail b{color:#e2f0e9;font-size:13px}
+.neural-neuron-detail span{color:#92a69d;font-size:10px;line-height:1.5}
+.neural-neuron-detail>strong{color:#8ce0b3;font-size:20px;font-variant-numeric:tabular-nums}
+@media(max-width:700px){.neural-3d-wrap{padding:9px}.neural-3d-toolbar{align-items:flex-start;flex-direction:column}.neural-3d-canvas{min-height:210px}.neural-neuron-detail>strong{font-size:16px}}
