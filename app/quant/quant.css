@@ -39,3 +39,48 @@
 .neural-weight-list b{grid-column:2;grid-row:2/4;align-self:center;color:#8ce0b3;font-size:11px;font-variant-numeric:tabular-nums}
 .neural-weights>p{margin:9px 0 0;color:#91a69b;font-size:9px;line-height:1.5}
 @media(max-width:520px){.neural-weight-list{grid-template-columns:1fr}.neural-weights-heading{align-items:flex-start;flex-direction:column}}
+
+
+/* KRONOS QUANT-AI — matching glass / neon workspace */
+.quant-shell{background:transparent;color:#eef2ff}
+.quant-topbar{position:sticky;top:42px;z-index:30;background:rgba(9,12,29,.82);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border-bottom:1px solid rgba(139,151,255,.18);box-shadow:0 12px 35px rgba(0,0,0,.18)}
+.quant-brand>b{color:#83eaff;border-left-color:#7c8fff;text-shadow:0 0 20px rgba(99,190,255,.35)}
+.quant-brand span{letter-spacing:-.035em}.quant-brand i{color:#9c83ff}
+.quant-brand small{color:#91a1cc}
+.quant-connection.live{color:#68f1d5;text-shadow:0 0 12px rgba(104,241,213,.35)}
+.back-base{border-color:rgba(139,151,255,.24);background:rgba(99,119,255,.08);color:#d1d9ff;border-radius:9px}
+.back-base:hover{border-color:#78e6f4;color:#fff}
+.quant-context>div{background:linear-gradient(110deg,rgba(49,62,139,.27),rgba(77,47,139,.2),rgba(28,111,143,.16));border-color:rgba(139,151,255,.2);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.14);backdrop-filter:blur(14px)}
+.quant-context strong{color:#b8a6ff}.quant-context strong.positive{color:#67f0d1}.quant-context strong.negative{color:#ff9aa9}
+.market-pills button{background:rgba(13,19,43,.86);border-color:rgba(139,151,255,.2);color:#c3ccef;border-radius:20px;transition:.2s}
+.market-pills button.chosen{background:linear-gradient(110deg,rgba(96,130,255,.25),rgba(70,211,233,.13));border-color:rgba(100,220,240,.55);color:#e4faff;box-shadow:0 0 20px rgba(75,192,255,.1)}
+.quant-card{background:linear-gradient(145deg,rgba(23,28,58,.84),rgba(12,17,39,.82));border:1px solid rgba(139,151,255,.18);border-radius:16px;box-shadow:0 15px 38px rgba(0,0,0,.2),inset 0 1px rgba(255,255,255,.045);backdrop-filter:blur(17px);-webkit-backdrop-filter:blur(17px);transition:border-color .2s,box-shadow .2s}
+.quant-card:hover{border-color:rgba(113,178,255,.31);box-shadow:0 18px 42px rgba(32,40,109,.18),inset 0 1px rgba(255,255,255,.06)}
+.quant-card h3{color:#f0f2ff;letter-spacing:.035em}
+.quant-card-heading small,.quant-small-note,.quant-footnote{color:#9ca9ce}
+.architecture-tag,.quant-card-heading>span{background:rgba(108,129,255,.09);border-color:rgba(139,151,255,.24);color:#b7c5ff;border-radius:7px}
+.agent-status h2{color:#b4a1ff}.agent-status h2.positive{color:#70f0d1}
+.quant-status-line,.quant-metric,.strategy-breakdown{border-color:rgba(139,151,255,.14)}
+.quant-primary,.quant-secondary,.quant-run-backtest{background:linear-gradient(110deg,#6b8cff,#9b70ff 58%,#53d9eb);border:1px solid rgba(213,229,255,.38);border-radius:9px;color:#081026;box-shadow:0 7px 23px rgba(102,119,255,.2),inset 0 1px rgba(255,255,255,.6);font-weight:800}
+.quant-secondary{color:#dce6ff;background:rgba(95,119,255,.11);border-color:rgba(139,151,255,.28);box-shadow:none}
+.quant-run-backtest{color:#080f24}
+.quant-primary:hover,.quant-run-backtest:hover{box-shadow:0 10px 28px rgba(102,119,255,.32),inset 0 1px rgba(255,255,255,.7)}
+.node-graph,.node-inspector,.quant-regime,.neural-architecture,.neural-activations,.backtest-grid>div,.risk-summary>div,.ml-status-row,.quant-empty,.quant-notice{background:rgba(8,14,35,.68);border-color:rgba(139,151,255,.18);border-radius:11px}
+.node-buttons button,.quant-timeframes button{background:rgba(13,19,43,.9);border-color:rgba(139,151,255,.2);color:#c6d0f2;border-radius:8px}
+.node-buttons button.node-selected,.quant-timeframes button.selected-timeframe{background:linear-gradient(110deg,rgba(100,133,255,.27),rgba(76,216,235,.12));border-color:#73dff0;color:#e7fbff}
+.quant-chart{background:#080e21;border-color:rgba(139,151,255,.2);border-radius:12px}
+.chart-price,.quant-metric b,.risk-summary b,.risk-allocation-list strong{color:#78e8ef}
+.quant-progress{background:rgba(139,151,255,.13)}.quant-progress i{background:linear-gradient(90deg,#688aff,#a16dff,#54e5ed);box-shadow:0 0 15px rgba(94,179,255,.38)}
+.quant-primary:focus-visible,.quant-secondary:focus-visible{outline:2px solid #68e6f3;outline-offset:3px}
+.neural-3d-wrap{border-color:rgba(121,157,255,.28);background:linear-gradient(145deg,rgba(20,27,62,.9),rgba(8,16,37,.94));border-radius:16px;box-shadow:inset 0 1px rgba(255,255,255,.05),0 15px 40px rgba(0,0,0,.22)}
+.neural-3d-toolbar{color:#9cecff}.neural-3d-toolbar button{background:rgba(105,132,255,.12);border-color:rgba(135,161,255,.34);color:#d8e7ff;border-radius:8px}
+.neural-3d-canvas{filter:drop-shadow(0 0 18px rgba(87,142,255,.1))}
+.neural-3d-help{color:#9ba9d0}
+.neural-neuron-detail,.neural-weights{background:rgba(12,20,48,.88);border-color:rgba(130,155,255,.22);border-radius:11px}
+.neural-neuron-detail small,.neural-weights-heading b{color:#79e9f2}
+.neural-neuron-detail b,.neural-weight-list span{color:#f0f2ff}
+.neural-neuron-detail>strong,.neural-weight-list b{color:#81eaf1}
+.neural-weight-list>div{background:rgba(22,30,66,.75);border-color:rgba(139,151,255,.16);border-radius:8px}
+.neural-weights>p,.neural-weight-list small{color:#a5b2d5}
+.quant-footer{color:#7483b3}
+@media(max-width:700px){.quant-topbar{top:72px}.quant-layout{padding-left:10px;padding-right:10px}.quant-card{border-radius:13px}.quant-context>div{border-radius:12px}}
