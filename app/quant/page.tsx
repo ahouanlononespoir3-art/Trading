@@ -95,10 +95,11 @@ export default function QuantTerminal(){
   const candidates=evaluations.filter(x=>x.candidate);
   const regime=useMemo(()=>{
     if(closedCandles.length<50)return {label:"ÉCHANTILLON INSUFFISANT",detail:"50 bougies clôturées minimum",volatility:"—",trend:"—"};
-    const closes=closedCandles.map(c=>c.close),ranges=closedCandles.slice(-20).map(c=>(c.high-c.low)/Math.max(c.close,1e-12)*100);
-    const mean=closes.slice(-20).reduce((a,b)=>a+b,0)/20;
-    const variance=closes.slice(-20).reduce((a,b)=>a+(b-mean)**2,0)/20;
-    const volatility=Math.sqrt(variance)/mean*100;
+    const closes=closedCandles.map(c=>c.close);
+    const returns=closes.slice(-20).map((value,i,arr)=>i===0?0:(value/arr[i-1]-1)*100).slice(1);
+    const meanReturn=returns.reduce((a,b)=>a+b,0)/returns.length;
+    const variance=returns.reduce((a,b)=>a+(b-meanReturn)**2,0)/returns.length;
+    const volatility=Math.sqrt(variance);
     const fast=closes.slice(-20).reduce((a,b)=>a+b,0)/20,slow=closes.slice(-50).reduce((a,b)=>a+b,0)/50;
     const trend=Math.abs(fast-slow)/mean*100;
     const label=volatility>0.35?"VOLATILITÉ ÉLEVÉE":trend>0.08?(fast>slow?"TENDANCE HAUSSIÈRE":"TENDANCE BAISSIÈRE"):"RANGE / CONSOLIDATION";
@@ -129,7 +130,7 @@ export default function QuantTerminal(){
           <div className="node-inspector"><div><small>{NODE_INFO[node].status}</small><b>{NODE_INFO[node].title}</b></div><p>{NODE_INFO[node].detail}</p></div>
         </section>
         <section className="quant-card chart-card"><div className="quant-card-heading"><div><h3>LIVE MARKET CHART</h3><small>{active?.name||"Sélection d'un marché"} · M{timeframe/60} · OHLC Deriv</small></div><div className="chart-price">{fmt(active?.price??null)}</div></div><div className="quant-timeframes">{[60,300,900].map(tf=><button key={tf} className={timeframe===tf?"selected-timeframe":""} onClick={()=>setTimeframe(tf)}>M{tf/60}</button>)}</div><div className="quant-chart"><svg viewBox="0 0 660 240" preserveAspectRatio="none"><defs><pattern id="q-grid" width="66" height="48" patternUnits="userSpaceOnUse"><path d="M66 0H0V48" fill="none" stroke="#28343d" strokeWidth="1"/></pattern></defs><rect width="660" height="240" fill="url(#q-grid)"/>{closedCandles.slice(-65).map((c,i)=>{const lo=Math.min(...closedCandles.slice(-65).map(x=>x.low)),hi=Math.max(...closedCandles.slice(-65).map(x=>x.high)),r=hi-lo||1,y=(v:number)=>210-(v-lo)/r*185;const x=10+i*10;const up=c.close>=c.open;return <g key={c.epoch} stroke={up?"#52d99d":"#e07878"} fill={up?"#52d99d":"#e07878"}><path d={`M${x+3} ${y(c.high)} V${y(c.low)}`} strokeWidth="1"/><rect x={x} y={Math.min(y(c.open),y(c.close))} width="6" height={Math.max(1,Math.abs(y(c.open)-y(c.close)))} /></g>})}{!closedCandles.length&&<text x="330" y="120" fill="#82939e" textAnchor="middle" fontSize="12">En attente de 100+ bougies clôturées</text>}</svg></div><div className="quant-chart-footer"><span>{closedCandles.length} bougies clôturées reçues</span><span>{lastUpdate?"Dernier tick reçu":"En attente du premier tick"}</span></div></section>
-        <section className="quant-card"><div className="quant-card-heading"><div><h3>MARKET REGIME DIAGNOSTICS</h3><small>{regime.detail}</small></div><span className="architecture-tag">DESCRIPTIF</span></div><div className="quant-regime"><b>{regime.label}</b><div><span>Volatilité réalisée proxy <strong>{regime.volatility}</strong></span><span>Écart moyennes <strong>{regime.trend}</strong></span></div></div></section>
+        <section className="quant-card"><div className="quant-card-heading"><div><h3>MARKET REGIME DIAGNOSTICS</h3><small>{regime.detail}</small></div><span className="architecture-tag">DESCRIPTIF</span></div><div className="quant-regime"><b>{regime.label}</b><div><span>Dispersion des rendements <strong>{regime.volatility}</strong></span><span>Écart moyennes <strong>{regime.trend}</strong></span></div></div></section>
         <section className="quant-card"><div className="quant-card-heading"><div><h3>STRATEGY SIGNALS & MODEL OUTPUTS</h3><small>Sorties du moteur actuel · aucun score inventé</small></div><span className="architecture-tag">CANDIDATES ONLY</span></div>{evaluations.length?evaluations.map(e=><div className="quant-signal" key={e.strategyId}><div><b>{e.label}</b><small>{e.candidate?e.candidate.direction+" · Entrée "+fmt(e.candidate.entry):e.reason}</small></div><span className={e.candidate?"positive":"muted-status"}>{e.candidate?"CANDIDAT":"AUCUN SETUP"}</span></div>):<div className="quant-empty">Aucune analyse exécutée. Sélectionner un marché puis lancer l'analyse.</div>}</section>
         <p className="quant-notice">{notice}</p>
       </section>
