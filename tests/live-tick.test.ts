@@ -11,6 +11,7 @@ test("normalizes valid Deriv ticks and rejects malformed payloads", () => {
   assert.deepEqual(normalizeDerivTick(tick(1_700_000_000, 100), 1_700_000_000), {
     symbol: "R_100", epoch: 1_700_000_000, quote: 100,
   });
+  assert.equal(normalizeDerivTick(tick(1_700_000_000, 100, "  R_100  "), 1_700_000_000)?.symbol, "R_100");
   for (const value of [
     null,
     {},
