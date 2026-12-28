@@ -76,6 +76,7 @@ export default function QuantTerminal(){
   useEffect(()=>{
     if(!selected||!socket.current||socket.current.readyState!==WebSocket.OPEN)return;
     const id=++chartRequest.current;
+    setHistoryReceivedAt(null);
     socket.current.send(JSON.stringify({ticks_history:selected,end:"latest",count:300,style:"candles",granularity:timeframe,req_id:id}));
     setEvaluations([]);
   },[selected,timeframe]);
