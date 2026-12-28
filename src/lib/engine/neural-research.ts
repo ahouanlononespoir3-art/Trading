@@ -126,7 +126,9 @@ export function runNeuralResearch(candles: MarketCandle[]): NeuralResearchResult
     hiddenNeuronActivations: null as number[] | null, layerActivations: null as number[][] | null, layerParameters: null as Array<{ weights: number[][]; biases: number[] }> | null, limitations: LIMITATIONS
   };
   if (!validCandles(candles)) return { ...base, status: "INSUFFICIENT_DATA" };
-  const samples = makeSamples(candles), trainEnd = Math.floor(samples.length * .6), valEnd = Math.floor(samples.length * .8);
+  const samples = makeSamples(candles);
+  if (samples.some(sample => sample.x.some(value => !Number.isFinite(value)))) return { ...base, status: "INSUFFICIENT_DATA" };
+  const trainEnd = Math.floor(samples.length * .6), valEnd = Math.floor(samples.length * .8);
   const train = samples.slice(0, trainEnd), validation = samples.slice(trainEnd, valEnd), test = samples.slice(valEnd);
   if (train.length < 120 || validation.length < 40 || test.length < 40) return { ...base, status: "INSUFFICIENT_DATA" };
   const means = Array.from({ length: FEATURES }, (_, j) => train.reduce((s, v) => s + v.x[j], 0) / train.length);
@@ -141,6 +143,7 @@ export function runNeuralResearch(candles: MarketCandle[]): NeuralResearchResult
       bestScore = validationScore; best = net.map(layer => ({ weights: layer.weights.map(row => [...row]), biases: [...layer.biases] })); bestEpoch = epoch; stale = 0;
     } else if (++stale >= 18) break;
   }
+  if (!Number.isFinite(bestScore) || bestEpoch === 0 || best.some(layer => layer.biases.some(v => !Number.isFinite(v)) || layer.weights.some(row => row.some(v => !Number.isFinite(v))))) return { ...base, status: "INSUFFICIENT_DATA" };
   const normalizedTest = test.map(row => ({ ...row, x: row.x.map((v, i) => (v - means[i]) / scales[i]) }));
   const brier = score(best, normalizedTest);
   const prevalence = train.reduce((sum, row) => sum + row.y, 0) / train.length;
