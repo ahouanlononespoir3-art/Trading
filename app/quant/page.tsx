@@ -101,7 +101,7 @@ export default function QuantTerminal(){
     const variance=returns.reduce((a,b)=>a+(b-meanReturn)**2,0)/returns.length;
     const volatility=Math.sqrt(variance);
     const fast=closes.slice(-20).reduce((a,b)=>a+b,0)/20,slow=closes.slice(-50).reduce((a,b)=>a+b,0)/50;
-    const trend=Math.abs(fast-slow)/mean*100;
+    const trend=Math.abs(fast-slow)/Math.max(Math.abs(slow),1e-12)*100;
     const label=volatility>0.35?"VOLATILITÉ ÉLEVÉE":trend>0.08?(fast>slow?"TENDANCE HAUSSIÈRE":"TENDANCE BAISSIÈRE"):"RANGE / CONSOLIDATION";
     return {label,detail:"Diagnostic descriptif sur 50 clôtures · non prédictif",volatility:volatility.toFixed(3)+" %",trend:trend.toFixed(3)+" %"};
   },[closedCandles]);
