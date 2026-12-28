@@ -90,6 +90,7 @@ export default function QuantTerminal(){
   const closedCandles=useMemo(()=>active?.candles.filter(c=>c.epoch+timeframe<=Math.floor(Date.now()/1000))??[],[active?.candles,lastUpdate]);
   const runAnalysis=useCallback(()=>{
     if(!active?.price||!active.epoch||closedCandles.length<100){setNotice("Analyse indisponible : cours frais et au moins 100 bougies clôturées nécessaires.");return}
+    setScanBusy(true);
     const now=Math.floor(Date.now()/1000);
     const receivedAt=historyReceivedAt===null?0:Math.floor(historyReceivedAt/1000);
     const result=evaluateStrategies({symbol:active.symbol,displayName:active.name,timeframeSeconds:timeframe,candles:active.candles,currentPrice:active.price,lastTickEpoch:active.epoch,receivedAt},now);
@@ -117,7 +118,7 @@ export default function QuantTerminal(){
     const label=volatility>0.35?"VOLATILITÉ ÉLEVÉE":trend>0.08?(fast>slow?"TENDANCE HAUSSIÈRE":"TENDANCE BAISSIÈRE"):"RANGE / CONSOLIDATION";
     return {label,detail:"Diagnostic descriptif sur 50 clôtures · non prédictif",volatility:volatility.toFixed(3)+" %",trend:trend.toFixed(3)+" %"};
   },[closedCandles]);
-  const stats=[{label:"Marchés en direct",value:markets.filter(m=>m.price!==null&&m.epoch&&Date.now()/1000-m.epoch<20).length.toString(),sub:"Flux Deriv reçu"},{label:"Ticks observés",value:markets.reduce((n,m)=>n+m.ticks,0).toLocaleString("fr-FR"),sub:"Depuis cette session"},{label:"Bougies disponibles",value:closedCandles.length.toString(),sub:"Marché sélectionné · M"+timeframe/60},{label:"Candidats détectés",value:candidates.length.toString(),sub:"Non validés"}];
+  const stats=[{label:"Marchés en direct",value:markets.filter(m=>m.price!==null&&m.epoch&&Date.now()/1000-m.epoch<20).length.toString(),sub:"Flux Deriv reçu"},{label:"Ticks observés",value:markets.reduce((n,m)=>n+m.ticks,0).toLocaleString("fr-FR"),sub:"Depuis cette session"},{label:"Bougies disponibles",value:closedCandles.length.toString(),sub:"Marché sélectionné · M"+(timeframe/60)},{label:"Candidats détectés",value:candidates.length.toString(),sub:"Non validés"}];
 
   return <main className="quant-shell">
     <header className="quant-topbar"><Link href="/quant" className="quant-brand"><b>K</b><span>KRONOS <i>QUANT-AI</i><small>AGENTIC QUANT RESEARCH TERMINAL</small></span></Link><div className="quant-top-right"><span className="quant-clock">{clock||"— UTC"}</span><span className={"quant-connection "+(connection==="EN DIRECT"?"live":"")}>● {connection}</span><Link href="/" className="back-base">← Projet de base</Link></div></header>
