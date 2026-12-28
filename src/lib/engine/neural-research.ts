@@ -22,7 +22,7 @@ export type NeuralResearchResult = {
 type Sample = { x: number[]; y: number };
 type DenseLayer = { weights: number[][]; biases: number[] };
 const FEATURES = 6;
-const HIDDEN = [8, 4];
+const HIDDEN = [16, 12, 8];
 const LIMITATIONS = [
   "Réseau neuronal dense MLP entraîné localement dans le navigateur ; aucun poids n'est partagé avec le projet de base.",
   "Séparation chronologique 60/20/20 ; normalisation ajustée exclusivement sur le segment d'apprentissage.",
