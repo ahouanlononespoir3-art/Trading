@@ -13,7 +13,8 @@ const candle=(epoch:number,open:number,high:number,low:number,close:number):Mark
 test("paper replay fills after signal and closes at target with costs",()=>{
  const result=replayPaperCandidates({candidates:[candidate()],candles:[candle(100,100,101,99,100),candle(160,100,101,99.5,100),candle(220,100,104.5,99.5,104)],costsR:.1});
  assert.equal(result.status,"COMPLETED"); assert.equal(result.trades[0].exitReason,"TAKE_PROFIT");
- assert.equal(result.trades[0].grossR,2); assert.equal(result.trades[0].netR,1.9);\n assert.equal(result.trades[0].entryEpoch,160); assert.equal(result.trades[0].exitEpoch,220);
+ assert.equal(result.trades[0].grossR,2); assert.equal(result.trades[0].netR,1.9);
+ assert.equal(result.trades[0].entryEpoch,160); assert.equal(result.trades[0].exitEpoch,220);
 });
 test("paper replay conservatively counts stop first when stop and target share a candle",()=>{
  const result=replayPaperCandidates({candidates:[candidate()],candles:[candle(160,100,105,97,101)]});
