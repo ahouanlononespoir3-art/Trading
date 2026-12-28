@@ -31,6 +31,7 @@ function NeuralNetworkInspector({ result }: NeuralNetworkInspectorProps) {
   const [selected,setSelected]=useState<{layer:number;index:number}|null>({layer:1,index:0});
   const drag=useRef<{x:number;y:number;rx:number;ry:number}|null>(null);
   const moved=useRef(false);
+  const pressedNode=useRef<string|null>(null);
   const layerNames=["ENTRÉES","COUCHE CACHÉE 1","COUCHE CACHÉE 2","SORTIE"];
   const featureNames=["Momentum 1","Momentum 3","Momentum 8","Volatilité 10","Position range","Corps bougie"];
   const values=result.layerActivations??[];
@@ -50,6 +51,8 @@ function NeuralNetworkInspector({ result }: NeuralNetworkInspectorProps) {
   const incoming=selectedNode&&selectedParameters?selectedParameters.weights[selectedNode.index].map((weight,index)=>({index,weight,activation:values[selectedNode.layer-1]?.[index]??0,contribution:weight*(values[selectedNode.layer-1]?.[index]??0)})):[];
   const colors=["#72b9ee","#55d9ae","#b99af5","#f4c36e"];
   const onPointerDown=(event:ReactPointerEvent<SVGSVGElement>)=>{
+    const target=event.target as Element;
+    pressedNode.current=target.closest("[data-neuron]")?.getAttribute("data-neuron")??null;
     drag.current={x:event.clientX,y:event.clientY,rx:rotation.x,ry:rotation.y};moved.current=false;
     event.currentTarget.setPointerCapture(event.pointerId);
   };
@@ -59,7 +62,13 @@ function NeuralNetworkInspector({ result }: NeuralNetworkInspectorProps) {
     if(Math.abs(dx)+Math.abs(dy)>3)moved.current=true;
     setRotation({y:drag.current.ry+dx*.008,x:Math.max(-1.15,Math.min(1.15,drag.current.rx+dy*.006))});
   };
-  const onPointerUp=()=>{drag.current=null;};
+  const onPointerUp=()=>{
+    if(!moved.current&&pressedNode.current){
+      const [layer,index]=pressedNode.current.split(":").map(Number);
+      if(Number.isInteger(layer)&&Number.isInteger(index))setSelected({layer,index});
+    }
+    drag.current=null;pressedNode.current=null;
+  };
   return <div className="neural-3d-wrap">
     <div className="neural-3d-toolbar"><span>RÉSEAU ENTRAÎNÉ · 19 NEURONES · 84 CONNEXIONS</span><button type="button" onClick={()=>{setRotation({x:-0.12,y:0.28});setSelected({layer:1,index:0});}}>RÉINITIALISER LA VUE</button></div>
     <svg className="neural-3d-canvas" viewBox="0 0 900 340" role="group" aria-label="Réseau neuronal 3D interactif. Faire glisser pour tourner et cliquer sur un neurone pour l'inspecter." onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
@@ -70,7 +79,7 @@ function NeuralNetworkInspector({ result }: NeuralNetworkInspectorProps) {
         const weight=result.layerParameters?.[layer]?.weights[nextIndex]?.[index]??0;
         return a&&b?<line key={layer+"-"+index+"-"+nextIndex} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={weight>=0?colors[layer]:"#f08d8d"} strokeOpacity={Math.min(.82,.13+Math.abs(weight)*.2)} strokeWidth={Math.min(3,.55+Math.abs(weight)*.5}><title>Poids {weight.toFixed(5)} · {weight>=0?"positif":"négatif"}</title></line>:null;
       })))}
-      {nodes.slice().sort((a,b)=>a.depth-b.depth).map(n=><g key={n.layer+"-"+n.index} role="button" tabIndex={0} aria-label={layerNames[n.layer]+" neurone "+(n.index+1)+", activation "+n.value.toFixed(4)} onClick={()=>{if(!moved.current)setSelected({layer:n.layer,index:n.index});}} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();setSelected({layer:n.layer,index:n.index});}}} style={{cursor:"pointer"}}>
+      {nodes.slice().sort((a,b)=>a.depth-b.depth).map(n=><g key={n.layer+"-"+n.index} data-neuron={n.layer+":"+n.index} role="button" tabIndex={0} aria-label={layerNames[n.layer]+" neurone "+(n.index+1)+", activation "+n.value.toFixed(4)} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();setSelected({layer:n.layer,index:n.index});}}} style={{cursor:"pointer"}}>
         <circle cx={n.x} cy={n.y} r={n.r+5} fill={colors[n.layer]} opacity={selected?.layer===n.layer&&selected?.index===n.index?".24":".08"}/>
         <circle cx={n.x} cy={n.y} r={n.r} fill={colors[n.layer]} stroke={selected?.layer===n.layer&&selected?.index===n.index?"#ffffff":"#d8fff1"} strokeWidth={selected?.layer===n.layer&&selected?.index===n.index?2.5:1}/>
         <text x={n.x} y={n.y+3.5} textAnchor="middle" fill="#07131a" fontSize="9" fontWeight="800">{n.index+1}</text><title>{layerNames[n.layer]} · neurone {n.index+1} · activation {n.value.toFixed(5)}</title>
