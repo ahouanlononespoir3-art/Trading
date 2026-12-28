@@ -1,13 +1,12 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { evaluateStrategies } from "../../src/lib/engine/strategies";
 import type { MarketCandle, StrategyEvaluation } from "../../src/lib/engine/types";
 import { runWalkForwardBacktest, type WalkForwardBacktestResult } from "../../src/lib/engine/backtest";
 import { buildPortfolioRiskPlan } from "../../src/lib/engine/portfolio-risk";
 import { runQuantMlResearch, type QuantMlResearchResult } from "../../src/lib/engine/quant-ml";
-import { runNeuralResearch, type NeuralResearchResult } from "../../src/lib/engine/neural-research";
 import { discoverStrategies, type StrategyDiscoveryResult } from "../../src/lib/engine/strategy-discovery";
 import { classifyMarketRegime } from "../../src/lib/engine/market-regime";
 import { replayPaperCandidates, type PaperReplayResult } from "../../src/lib/engine/paper-replay";
@@ -28,77 +27,7 @@ const NODE_INFO:Record<NodeKey,{title:string;detail:string;status:string}> = {
 };
 const fmt=(n:number|null)=>n===null?"—":n.toLocaleString("fr-FR",{maximumFractionDigits:5});
 
-type NeuralNetworkInspectorProps = { result: NeuralResearchResult; trained: boolean };
-function NeuralNetworkInspector({ result, trained }: NeuralNetworkInspectorProps) {
-  const [rotation,setRotation]=useState({x:-0.12,y:0.28});
-  const [selected,setSelected]=useState<{layer:number;index:number}|null>({layer:1,index:0});
-  const drag=useRef<{x:number;y:number;rx:number;ry:number}|null>(null);
-  const moved=useRef(false);
-  const pressedNode=useRef<string|null>(null);
-  const layerNames=result.architecture.map((_,index)=>index===0?"ENTRÉES":index===result.architecture.length-1?"SORTIE":"COUCHE DENSE "+index);
-  const featureNames=["Momentum 1","Momentum 3","Momentum 8","Volatilité 10","Position range","Corps bougie"];
-  const values=result.layerActivations??[];
-  const nodes=useMemo(()=>{
-    const cosY=Math.cos(rotation.y),sinY=Math.sin(rotation.y),cosX=Math.cos(rotation.x),sinX=Math.sin(rotation.x);
-    return values.flatMap((layerValues,layer)=>layerValues.map((value,index)=>{
-      const count=layerValues.length,angle=count===1?0:(index/count)*Math.PI*2;
-      const x0=(layer-(values.length-1)/2)*155,y0=count===1?0:Math.sin(angle)*Math.min(108,52+count*2.8),z0=count===1?0:Math.cos(angle)*Math.min(108,52+count*2.8);
-      const x1=x0*cosY-z0*sinY,z1=x0*sinY+z0*cosY;
-      const y1=y0*cosX-z1*sinX,z2=y0*sinX+z1*cosX;
-      const perspective=760/(760+z2);
-      return {layer,index,value,x:450+x1*perspective,y:166+y1*perspective,r:10.5*perspective,depth:z2};
-    }));
-  },[values,rotation]);
-  const selectedNode=selected?nodes.find(n=>n.layer===selected.layer&&n.index===selected.index):null;
-  const selectedParameters=selectedNode&&selectedNode.layer>0?result.layerParameters?.[selectedNode.layer-1]:null;
-  const incoming=selectedNode&&selectedParameters?selectedParameters.weights[selectedNode.index].map((weight,index)=>({index,weight,activation:values[selectedNode.layer-1]?.[index]??0,contribution:weight*(values[selectedNode.layer-1]?.[index]??0)})):[];
-  const colors=["#58c7ff","#8a72ff","#53e8f5","#b08cff","#62aaff","#d2b5ff"];
-  const onPointerDown=(event:ReactPointerEvent<SVGSVGElement>)=>{
-    const target=event.target as Element;
-    pressedNode.current=target.closest("[data-neuron]")?.getAttribute("data-neuron")??null;
-    drag.current={x:event.clientX,y:event.clientY,rx:rotation.x,ry:rotation.y};moved.current=false;
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-  const onPointerMove=(event:ReactPointerEvent<SVGSVGElement>)=>{
-    if(!drag.current)return;
-    const dx=event.clientX-drag.current.x,dy=event.clientY-drag.current.y;
-    if(Math.abs(dx)+Math.abs(dy)>3)moved.current=true;
-    setRotation({y:drag.current.ry+dx*.008,x:Math.max(-1.15,Math.min(1.15,drag.current.rx+dy*.006))});
-  };
-  const onPointerUp=()=>{
-    if(!moved.current&&pressedNode.current){
-      const [layer,index]=pressedNode.current.split(":").map(Number);
-      if(Number.isInteger(layer)&&Number.isInteger(index))setSelected({layer,index});
-    }
-    drag.current=null;pressedNode.current=null;
-  };
-  return <div className="neural-3d-wrap">
-    <div className="neural-3d-toolbar"><span>{trained ? "DEEP MLP ENTRAÎNÉ" : "APERÇU ARCHITECTURE · EN ATTENTE D’ENTRAÎNEMENT"} · {result.architecture.reduce((sum,n)=>sum+n,0)} NEURONES · {result.architecture.slice(1).reduce((sum,n,index)=>sum+n*result.architecture[index],0)} CONNEXIONS</span><button type="button" onClick={()=>{setRotation({x:-0.12,y:0.28});setSelected({layer:1,index:0});}}>RÉINITIALISER LA VUE</button></div>
-    <svg className="neural-3d-canvas" viewBox="0 0 900 340" role="group" aria-label="Réseau neuronal 3D interactif. Faire glisser pour tourner et cliquer sur un neurone pour l'inspecter." onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
-      <defs><radialGradient id="neural-bg"><stop offset="0%" stopColor="#17234b"/><stop offset="58%" stopColor="#0c1430"/><stop offset="100%" stopColor="#070b19"/></radialGradient><linearGradient id="neuron-core" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#e9fbff"/><stop offset="24%" stopColor="#77dfff"/><stop offset="62%" stopColor="#8b76ff"/><stop offset="100%" stopColor="#282d72"/></linearGradient><linearGradient id="neuron-edge"><stop stopColor="#69eaff"/><stop offset="50%" stopColor="#a78bfa"/><stop offset="100%" stopColor="#61a7ff"/></linearGradient><filter id="neuron-glow" x="-250%" y="-250%" width="600%" height="600%"><feGaussianBlur stdDeviation="4" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter><filter id="synapse-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.8" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
-      <rect x="0" y="0" width="900" height="340" rx="14" fill="url(#neural-bg)"/>
-      {values.slice(0,values.length-1).map((layerValues,layer)=>values[layer+1].map((_,nextIndex)=>layerValues.map((__,index)=>{
-        const a=nodes.find(n=>n.layer===layer&&n.index===index),b=nodes.find(n=>n.layer===layer+1&&n.index===nextIndex);
-        const weight=result.layerParameters?.[layer]?.weights[nextIndex]?.[index]??0;
-        return a&&b?<g key={layer+"-"+index+"-"+nextIndex}><line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={weight>=0?colors[layer%colors.length]:"#f08d8d"} strokeOpacity={Math.min(.82,.13+Math.abs(weight)*.2)} strokeWidth={Math.min(3,.55+Math.abs(weight)*.5)}/><title>Poids {weight.toFixed(5)} · {weight>=0?"positif":"négatif"}</title></g>:null;
-      })))}
-      {nodes.slice().sort((a,b)=>a.depth-b.depth).map(n=><g key={n.layer+"-"+n.index} data-neuron={n.layer+":"+n.index} role="button" tabIndex={0} aria-label={layerNames[n.layer]+" neurone "+(n.index+1)+", activation "+n.value.toFixed(4)} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();setSelected({layer:n.layer,index:n.index});}}} style={{cursor:"pointer"}}>
-        <circle className="neuron-aura" cx={n.x} cy={n.y} r={n.r+8} fill={colors[n.layer%colors.length]} opacity={selected?.layer===n.layer&&selected?.index===n.index?".36":".16"}/>
-        <circle className="neuron-core" cx={n.x} cy={n.y} r={n.r} fill="url(#neuron-core)" stroke={selected?.layer===n.layer&&selected?.index===n.index?"#ffffff":"url(#neuron-edge)"} strokeWidth={selected?.layer===n.layer&&selected?.index===n.index?2.5:1.4}/>
-        <text x={n.x} y={n.y+3.5} textAnchor="middle" fill="#101735" fontSize="9" fontWeight="800">{n.index+1}</text><title>{layerNames[n.layer]} · neurone {n.index+1} · activation {n.value.toFixed(5)}</title>
-      </g>)}
-      {layerNames.map((name,i)=><text key={name} x={450+(i-(layerNames.length-1)/2)*155} y="318" textAnchor="middle" fill={colors[i%colors.length]} fontSize="10" fontWeight="700" letterSpacing="1.2">{name}</text>)}
-    </svg>
-    <div className="neural-3d-help">FAIRE GLISSER POUR ORIENTER · CLIQUER SUR UN NEURONE POUR VOIR SA FONCTION ET SON ACTIVATION</div>
-    <div className="neural-neuron-detail">
-      {selectedNode?<><div><small>{layerNames[selectedNode.layer]} · N° {selectedNode.index+1}</small><b>{selectedNode.layer===0?featureNames[selectedNode.index]??"Variable d'entrée":selectedNode.layer===values.length-1?"Probabilité directionnelle": "Neurone dense · activation tanh"}</b><span>{selectedNode.layer===0?"Entrée normalisée fournie au réseau.":selectedNode.layer===values.length-1?"Sortie sigmoïde : probabilité expérimentale de hausse de la prochaine bougie.":"Somme pondérée des activations précédentes, ajout du biais, puis activation tanh."}</span></div><strong>{selectedNode.value.toFixed(5)}</strong></>:<span>Sélectionner un neurone dans le graphe.</span>}
-    </div>
-    {selectedNode&&selectedNode.layer>0&&selectedParameters&&<div className="neural-weights"><div className="neural-weights-heading"><b>CALCUL INTERNE DU NEURONE</b><span>Biais : {selectedParameters.biases[selectedNode.index].toFixed(5)}</span></div><div className="neural-weight-list">{incoming.map(item=><div key={item.index}><span>Neurone précédent {item.index+1}</span><small>Activation {item.activation.toFixed(4)}</small><small>Poids {item.weight.toFixed(5)}</small><b>{item.contribution.toFixed(5)}</b></div>)}</div><p>Somme des contributions + biais → {selectedNode.layer===values.length-1?"sigmoïde":"tanh"} → activation affichée. {trained?"Les poids sont ceux réellement appris par ce modèle.":"Valeurs neutres de prévisualisation : aucun apprentissage n’a encore été effectué."}</p></div>}
-  </div>;
-}
-
-
-export default function QuantTerminal(){
+{
   const [timeframe,setTimeframe]=useState(60);
   const [markets,setMarkets]=useState<Market[]>([]);
   const [selected,setSelected]=useState("");
@@ -114,24 +43,7 @@ export default function QuantTerminal(){
   const [paperBusy,setPaperBusy]=useState(false);
   const [mlResearch,setMlResearch]=useState<QuantMlResearchResult|null>(null);
   const [mlBusy,setMlBusy]=useState(false);
-  const [neuralResearch,setNeuralResearch]=useState<NeuralResearchResult|null>(null);
-  const neuralDisplayResult=useMemo<NeuralResearchResult>(()=>neuralResearch??(()=>{
-    const architecture=[6,16,12,8,1];
-    const layerActivations=architecture.map(size=>Array(size).fill(0));
-    const layerParameters=architecture.slice(1).map((size,index)=>({
-      weights:Array.from({length:size},()=>Array(architecture[index]).fill(0)),
-      biases:Array(size).fill(0)
-    }));
-    return {
-      status:"INSUFFICIENT_DATA" as const,architecture,trainSamples:0,validationSamples:0,testSamples:0,
-      brierScore:null,baselineBrierScore:null,accuracyPercent:null,relativeBrierImprovementPercent:null,
-      approvedForResearch:false,epochsTrained:0,bestValidationBrier:null,hiddenNeuronActivations:null,
-      layerActivations,layerParameters,
-      limitations:["Aperçu de l’architecture non entraînée : aucun poids ni aucune prédiction ne sont présentés comme appris."]
-    };
-  })(),[neuralResearch]);
-  const [neuralBusy,setNeuralBusy]=useState(false);
-  const [strategyDiscovery,setStrategyDiscovery]=useState<StrategyDiscoveryResult|null>(null);
+=useState<StrategyDiscoveryResult|null>(null);
   const [discoveryBusy,setDiscoveryBusy]=useState(false);
   const [universeResults,setUniverseResults]=useState<UniverseScanRow[]>([]);
   const [universeProgress,setUniverseProgress]=useState({completed:0,total:0,failed:0});
@@ -214,12 +126,10 @@ export default function QuantTerminal(){
     setEvaluations([]);
     setBacktest(null);
     setPaperReplay(null);
-    setNeuralResearch(null);
     setStrategyDiscovery(null);
     setMlResearch(null);
     setBacktestBusy(false);
     setPaperBusy(false);
-    setNeuralBusy(false);
     setDiscoveryBusy(false);
     setMlBusy(false);
     return()=>clearInterval(interval);
@@ -255,14 +165,7 @@ export default function QuantTerminal(){
   const candidates=evaluations.filter(x=>x.candidate);
   const riskCandidates=candidates.flatMap(item=>item.candidate?[item.candidate]:[]);
   const portfolioRisk=useMemo(()=>buildPortfolioRiskPlan({equity:accountEquity,perTradeRiskPercent:tradeRiskPercent,maxPortfolioRiskPercent,candidates:riskCandidates}),[accountEquity,tradeRiskPercent,maxPortfolioRiskPercent,riskCandidates]);
-  const runNeuralResearchModel=useCallback(()=>{
-    if(closedCandles.length<300){setNotice("Réseau neuronal indisponible : 300 bougies clôturées minimum.");return}
-    setNeuralBusy(true);
-    const result=runNeuralResearch(closedCandles);
-    setNeuralResearch(result);setNeuralBusy(false);
-    setNotice(result.approvedForResearch?"Réseau neuronal accepté pour recherche uniquement ; aucune connexion aux signaux ou à l’exécution.":"Réseau neuronal non approuvé : baseline non dépassée ou données insuffisantes.");
-  },[closedCandles]);
-  const runStrategyDiscovery=useCallback(()=>{
+{
     if(!active||closedCandles.length<400){setNotice("Découverte autonome indisponible : 400 bougies clôturées continues minimum.");return}
     setDiscoveryBusy(true);
     const costR=spreadCostR+2*slippageCostRPerSide+2*commissionCostRPerSide;
@@ -324,7 +227,6 @@ export default function QuantTerminal(){
         </section>
         <section className="quant-card chart-card"><div className="quant-card-heading"><div><h3>LIVE MARKET CHART</h3><small>{active?.name||"Sélection d'un marché"} · M{timeframe/60} · OHLC Deriv</small></div><div className="chart-price">{fmt(active?.price??null)}</div></div><div className="quant-timeframes">{[60,300,900].map(tf=><button key={tf} className={timeframe===tf?"selected-timeframe":""} onClick={()=>setTimeframe(tf)}>M{tf/60}</button>)}</div><div className="quant-chart"><svg viewBox="0 0 660 240" preserveAspectRatio="none"><defs><pattern id="q-grid" width="66" height="48" patternUnits="userSpaceOnUse"><path d="M66 0H0V48" fill="none" stroke="#28343d" strokeWidth="1"/></pattern></defs><rect width="660" height="240" fill="url(#q-grid)"/>{chartSlice.map((c,i)=>{const lo=chartRange.low,hi=chartRange.high,r=hi-lo||1,y=(v:number)=>210-(v-lo)/r*185;const x=10+i*10;const up=c.close>=c.open;return <g key={c.epoch} stroke={up?"#52d99d":"#e07878"} fill={up?"#52d99d":"#e07878"}><path d={`M${x+3} ${y(c.high)} V${y(c.low)}`} strokeWidth="1"/><rect x={x} y={Math.min(y(c.open),y(c.close))} width="6" height={Math.max(1,Math.abs(y(c.open)-y(c.close)))} /></g>})}{!closedCandles.length&&<text x="330" y="120" fill="#82939e" textAnchor="middle" fontSize="12">En attente de 100+ bougies clôturées</text>}</svg></div><div className="quant-chart-footer"><span>{closedCandles.length} bougies clôturées reçues</span><span>{lastUpdate?"Dernier tick reçu":"En attente du premier tick"}</span></div></section>
         <section className="quant-card"><div className="quant-card-heading"><div><h3>MARKET REGIME DIAGNOSTICS</h3><small>{regime.explanation.join(" ")}</small></div><span className="architecture-tag">DESCRIPTIF</span></div><div className="quant-regime"><b>{regime.label.replaceAll("_"," ")}</b><div><span>Volatilité <strong>{regime.realizedVolatilityPercent.toFixed(3)} %</strong></span><span>Efficacité directionnelle <strong>{(regime.directionalEfficiency*100).toFixed(1)} %</strong></span><span>ATR relatif <strong>{regime.atrPercent.toFixed(3)} %</strong></span></div><p className="quant-small-note">{regime.explanation.join(" ")}</p></div></section>
-        <section className="quant-card"><div className="quant-card-heading"><div><h3>DEEP NEURAL NETWORK LAB</h3><small>MLP profond 6 → 16 → 12 → 8 → 1 · rétropropagation · early stopping</small></div><span className="architecture-tag">NEURAL RESEARCH</span></div><div className="neural-architecture">{(neuralResearch?.architecture??[6,16,12,8,1]).map((size,index)=><Fragment key={index}>{index>0&&<i>→</i>}<div className="neural-layer"><small>{index===0?"INPUT":index===4?"OUTPUT":"HIDDEN "+index}</small><b>{size}</b><span>{index===0?"OHLC features":index===4?"direction prob.":"tanh neurons"}</span></div></Fragment>)}</div><button className="quant-secondary quant-run-backtest" onClick={runNeuralResearchModel} disabled={neuralBusy||closedCandles.length<300}>{neuralBusy?"ENTRAÎNEMENT MLP…":"ENTRAÎNER LE RÉSEAU NEURONAL"}</button><><div className="ml-status-row"><b>{neuralResearch?(neuralResearch.approvedForResearch?"ACCEPTÉ POUR RECHERCHE":"NON APPROUVÉ") : "APERÇU · NON ENTRAÎNÉ"}</b><span>{neuralResearch?`${neuralResearch.trainSamples} train · ${neuralResearch.validationSamples} validation · ${neuralResearch.testSamples} test final · ${neuralResearch.epochsTrained} epochs`:"Architecture visible en permanence · lancez l’entraînement pour obtenir les poids réels"}</span></div>{neuralResearch&&<><div className="backtest-grid"><div><small>Brier MLP</small><b>{neuralResearch.brierScore===null?"—":neuralResearch.brierScore.toFixed(4)}</b></div><div><small>Baseline</small><b>{neuralResearch.baselineBrierScore===null?"—":neuralResearch.baselineBrierScore.toFixed(4)}</b></div><div><small>Précision directionnelle</small><b>{neuralResearch.accuracyPercent===null?"—":neuralResearch.accuracyPercent.toFixed(1)+"%"}</b></div><div><small>Gain Brier</small><b>{neuralResearch.relativeBrierImprovementPercent===null?"—":neuralResearch.relativeBrierImprovementPercent.toFixed(2)+"%"}</b></div></div></>}<NeuralNetworkInspector result={neuralDisplayResult} trained={Boolean(neuralResearch?.layerParameters&&neuralResearch?.layerActivations)} /><p className="quant-small-note">{neuralResearch?"Activations de la dernière bougie clôturée. L’inspecteur expose les poids, biais et contributions réellement appris pour chaque neurone. Le modèle reste isolé du moteur de signaux.":"Aperçu structurel uniquement : les poids affichés sont initialisés à zéro et ne représentent pas un apprentissage. Entraînez le modèle pour afficher ses paramètres et activations réels."}</p>{neuralResearch&&<details className="backtest-limitations"><summary>Limites du réseau ({neuralResearch.limitations.length})</summary>{neuralResearch.limitations.map((item,i)=><p key={i}>{item}</p>)}</details>}</></section>
         <section className="quant-card"><div className="quant-card-heading"><div><h3>UNIVERSE SCANNER · ALL DERIV MARKETS</h3><small>Tous les instruments actifs · M1, M5 et M15 · 1 000 bougies par marché et unité de temps</small></div><span className="architecture-tag">MULTI-MARKET</span></div><div className="backtest-grid"><div><small>Marchés catalogue</small><b>{markets.length}</b></div><div><small>Analysés</small><b>{universeProgress.completed}/{universeProgress.total}</b></div><div><small>Stratégies validées</small><b>{universeApproved}</b></div><div><small>Échecs / données manquantes</small><b>{universeProgress.failed}</b></div></div><div className="quant-progress"><i style={{width:(universeProgress.total?Math.min(100,universeProgress.completed/universeProgress.total*100):0)+"%"}}/></div><div className="quant-card-heading"><small>{universeLastCompletedAt?"Dernier scan terminé : "+new Date(universeLastCompletedAt).toLocaleTimeString("fr-FR"):"Premier scan en cours"} · actualisation automatique toutes les 30 minutes après achèvement</small><button className="quant-secondary" onClick={()=>setUniverseVersion(v=>v+1)} disabled={universeProgress.total>0&&universeProgress.completed<universeProgress.total}>RELANCER LE SCAN COMPLET</button></div>{universeRanked.length?<div className="strategy-breakdown"><h4>CLASSEMENT GLOBAL DES MARCHÉS</h4>{universeRanked.map(item=><div key={item.symbol}><b>{item.name} · M{item.timeframe/60}</b><span>{item.category} · {item.result.status==="COMPLETED"?item.result.candidatesEvaluated+" variantes":"Données insuffisantes"}</span><span>{item.result.selected?.holdout.expectancyR===null||item.result.selected?.holdout.expectancyR===undefined?"—":item.result.selected.holdout.expectancyR.toFixed(3)+" R"}</span><strong>{item.result.selected?"VALIDÉE":"NON VALIDÉE"}</strong></div>)}</div>:<div className="quant-empty">En attente du scan des historiques. Les instruments sont traités un par un pour limiter la pression sur le flux Deriv.</div>}<p className="quant-small-note">Le scan couvre les instruments actifs retournés par le catalogue public Deriv (selon les droits et disponibilités du flux). Les marchés sans historique exploitable ou suspendus ne sont pas considérés comme validés. Les résultats restent indépendants pour chaque marché et chacune des trois unités de temps M1, M5 et M15.</p></section>
         <section className="quant-card"><div className="quant-card-heading"><div><h3>AUTONOMOUS STRATEGY DISCOVERY</h3><small>Exploration de 30 variantes · sélection chronologique · validation indépendante · stress des coûts</small></div><span className="architecture-tag">AUTONOMOUS RESEARCH</span></div><p className="quant-small-note">L'agent explore des familles EMA, RSI et breakout, compare leurs paramètres sans consulter le test final, puis soumet le meilleur candidat à un holdout intact et à un stress de coûts. Aucun résultat ne devient un signal ou un ordre.</p><button className="quant-secondary quant-run-backtest" onClick={runStrategyDiscovery} disabled={discoveryBusy||closedCandles.length<400}>{discoveryBusy?"EXPLORATION AUTONOME…":"DÉCOUVRIR ET VALIDER DES STRATÉGIES"}</button>{strategyDiscovery&&<><div className="ml-status-row"><b>{strategyDiscovery.selected?"STRATÉGIE VALIDÉE POUR RECHERCHE":"AUCUNE STRATÉGIE VALIDÉE"}</b><span>{strategyDiscovery.candidatesEvaluated} variantes explorées · {strategyDiscovery.candidatesSurvivingValidation} après validation · {strategyDiscovery.candlesUsed} bougies</span></div><div className="backtest-grid"><div><small>Découverte</small><b>{strategyDiscovery.split.discoveryCandles}</b></div><div><small>Validation</small><b>{strategyDiscovery.split.validationCandles}</b></div><div><small>Test final intact</small><b>{strategyDiscovery.split.holdoutCandles}</b></div><div><small>Coût stressé</small><b>{strategyDiscovery.stressedCostR.toFixed(3)} R</b></div></div>{strategyDiscovery.leaderboard.length>0?<div className="strategy-breakdown"><h4>CLASSEMENT DES STRATÉGIES</h4>{strategyDiscovery.leaderboard.map(item=><div key={item.id}><b>{item.family} · {item.id}</b><span>{item.validation.trades} trades val.</span><span>{item.holdout.expectancyR===null?"—":item.holdout.expectancyR.toFixed(3)+" R/test"}</span><strong>{item.approved?"VALIDÉE":"REJETÉE"}</strong></div>)}</div>:<div className="quant-empty">Aucune variante n'a franchi les seuils discovery + validation. L'agent refuse de sélectionner une stratégie fragile.</div>}{strategyDiscovery.selected&&<div className="risk-summary"><div><small>Espérance holdout</small><b>{strategyDiscovery.selected.holdout.expectancyR?.toFixed(3)} R</b></div><div><small>Profit factor holdout</small><b>{strategyDiscovery.selected.holdout.profitFactor?.toFixed(2)??"—"}</b></div><div><small>Résultat stressé</small><b>{strategyDiscovery.selected.stressedHoldout.netR.toFixed(2)} R</b></div></div>}<details className="backtest-limitations"><summary>Protocole et limites ({strategyDiscovery.limitations.length})</summary>{strategyDiscovery.limitations.map((item,i)=><p key={i}>{item}</p>)}</details></>}</section>
         <section className="quant-card"><div className="quant-card-heading"><div><h3>QUANT ML RESEARCH ENGINE</h3><small>Régression logistique · variables OHLC · séparation chronologique 60/20/20</small></div><span className="architecture-tag">OUT-OF-SAMPLE</span></div><button className="quant-secondary quant-run-backtest" onClick={runMlResearch} disabled={mlBusy||closedCandles.length<250}>{mlBusy?"ENTRAÎNEMENT…":"ENTRAÎNER ET ÉVALUER LE MODÈLE"}</button>{mlResearch&&<><div className="ml-status-row"><b>{mlResearch.approvedForResearch?"ACCEPTÉ POUR RECHERCHE":"NON APPROUVÉ"}</b><span>{mlResearch.trainSamples} train · {mlResearch.tuningSamples} calibration · {mlResearch.testSamples} test final</span></div><div className="backtest-grid"><div><small>Brier modèle</small><b>{mlResearch.brierScore===null?"—":mlResearch.brierScore.toFixed(4)}</b></div><div><small>Baseline</small><b>{mlResearch.baselineBrierScore===null?"—":mlResearch.baselineBrierScore.toFixed(4)}</b></div><div><small>Précision directionnelle</small><b>{mlResearch.accuracyPercent===null?"—":mlResearch.accuracyPercent.toFixed(1)+"%"}</b></div><div><small>Gain Brier relatif</small><b>{mlResearch.relativeBrierImprovementPercent===null?"—":mlResearch.relativeBrierImprovementPercent.toFixed(2)+"%"}</b></div></div><p className="quant-small-note">Variables : {mlResearch.featureNames.join(" · ")}. Le modèle n'influence aucun candidat et ne passe aucun ordre. L'approbation signifie uniquement que le Brier final dépasse la baseline d'au moins 2 %.</p><details className="backtest-limitations"><summary>Limites du modèle ({mlResearch.limitations.length})</summary>{mlResearch.limitations.map((item,i)=><p key={i}>{item}</p>)}</details></>}</section>
