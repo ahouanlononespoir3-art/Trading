@@ -11,7 +11,7 @@ const candidate=(overrides:Partial<CandidateSignal>={}):CandidateSignal=>({
 const candle=(epoch:number,open:number,high:number,low:number,close:number):MarketCandle=>({epoch,open,high,low,close});
 
 test("paper replay fills after signal and closes at target with costs",()=>{
- const result=replayPaperCandidates({candidates:[candidate()],candles:[candle(100,100,101,99,100),candle(160,100,104.5,99.5,104)],costsR:.1});
+ const result=replayPaperCandidates({candidates:[candidate()],candles:[candle(100,100,101,99,100),candle(160,100,101,99.5,100),candle(220,100,104.5,99.5,104)],costsR:.1});
  assert.equal(result.status,"COMPLETED"); assert.equal(result.trades[0].exitReason,"TAKE_PROFIT");
  assert.equal(result.trades[0].grossR,2); assert.equal(result.trades[0].netR,1.9);
 });
