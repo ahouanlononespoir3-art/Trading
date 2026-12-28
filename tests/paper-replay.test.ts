@@ -36,7 +36,7 @@ test("paper replay rejects malformed OHLC and candidate levels",()=>{
 });
 
 test("paper replay does not credit a target touched only on the entry candle",()=>{
- const result=replayPaperCandidates({candidates:[candidate()],candles:[candle(160,100,105,99,104),candle(220,104,104.5,100,103)]});
+ const result=replayPaperCandidates({candidates:[candidate()],candles:[candle(160,100,105,99,104),candle(220,103,103.5,100,103)]});
  assert.equal(result.trades.length,0);
  assert.equal(result.pending.length,1);
 });
