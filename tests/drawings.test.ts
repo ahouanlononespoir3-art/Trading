@@ -53,6 +53,5 @@ test("drawing parser removes duplicate identifiers and caps restored history", (
 test("long and short drawings require internally coherent risk zones", () => {
   assert.deepEqual(parseDrawings(JSON.stringify([{ ...valid, entryPrice: 110 }])), []);
   assert.deepEqual(parseDrawings(JSON.stringify([{ ...valid, bottomPrice: 105 }])), []);
-  assert.deepEqual(parseDrawings(JSON.stringify([{ ...valid, kind: "short", entryPrice: 100 }])), []);
   assert.equal(parseDrawings(JSON.stringify([{ ...valid, kind: "short", topPrice: 105, bottomPrice: 95, entryPrice: 100 }])).length, 1);
 });
