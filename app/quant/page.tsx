@@ -35,14 +35,14 @@ function NeuralNetworkInspector({ result }: NeuralNetworkInspectorProps) {
   const drag=useRef<{x:number;y:number;rx:number;ry:number}|null>(null);
   const moved=useRef(false);
   const pressedNode=useRef<string|null>(null);
-  const layerNames=["ENTRÉES","COUCHE CACHÉE 1","COUCHE CACHÉE 2","SORTIE"];
+  const layerNames=result.architecture.map((_,index)=>index===0?"ENTRÉES":index===result.architecture.length-1?"SORTIE":"COUCHE DENSE "+index);
   const featureNames=["Momentum 1","Momentum 3","Momentum 8","Volatilité 10","Position range","Corps bougie"];
   const values=result.layerActivations??[];
   const nodes=useMemo(()=>{
     const cosY=Math.cos(rotation.y),sinY=Math.sin(rotation.y),cosX=Math.cos(rotation.x),sinX=Math.sin(rotation.x);
     return values.flatMap((layerValues,layer)=>layerValues.map((value,index)=>{
       const count=layerValues.length,angle=count===1?0:(index/count)*Math.PI*2;
-      const x0=(layer-1.5)*205,y0=count===1?0:Math.sin(angle)*91,z0=count===1?0:Math.cos(angle)*91;
+      const x0=(layer-(values.length-1)/2)*155,y0=count===1?0:Math.sin(angle)*Math.min(108,52+count*2.8),z0=count===1?0:Math.cos(angle)*Math.min(108,52+count*2.8);
       const x1=x0*cosY-z0*sinY,z1=x0*sinY+z0*cosY;
       const y1=y0*cosX-z1*sinX,z2=y0*sinX+z1*cosX;
       const perspective=760/(760+z2);
@@ -52,7 +52,7 @@ function NeuralNetworkInspector({ result }: NeuralNetworkInspectorProps) {
   const selectedNode=selected?nodes.find(n=>n.layer===selected.layer&&n.index===selected.index):null;
   const selectedParameters=selectedNode&&selectedNode.layer>0?result.layerParameters?.[selectedNode.layer-1]:null;
   const incoming=selectedNode&&selectedParameters?selectedParameters.weights[selectedNode.index].map((weight,index)=>({index,weight,activation:values[selectedNode.layer-1]?.[index]??0,contribution:weight*(values[selectedNode.layer-1]?.[index]??0)})):[];
-  const colors=["#72b9ee","#55d9ae","#b99af5","#f4c36e"];
+  const colors=["#72b9ee","#55d9ae","#b99af5","#f4c36e","#f08d8d","#7dd3fc"];
   const onPointerDown=(event:ReactPointerEvent<SVGSVGElement>)=>{
     const target=event.target as Element;
     pressedNode.current=target.closest("[data-neuron]")?.getAttribute("data-neuron")??null;
@@ -73,21 +73,21 @@ function NeuralNetworkInspector({ result }: NeuralNetworkInspectorProps) {
     drag.current=null;pressedNode.current=null;
   };
   return <div className="neural-3d-wrap">
-    <div className="neural-3d-toolbar"><span>RÉSEAU ENTRAÎNÉ · 19 NEURONES · 84 CONNEXIONS</span><button type="button" onClick={()=>{setRotation({x:-0.12,y:0.28});setSelected({layer:1,index:0});}}>RÉINITIALISER LA VUE</button></div>
+    <div className="neural-3d-toolbar"><span>DEEP MLP ENTRAÎNÉ · {result.architecture.reduce((sum,n)=>sum+n,0)} NEURONES · {result.architecture.slice(1).reduce((sum,n,index)=>sum+n*result.architecture[index],0)} CONNEXIONS</span><button type="button" onClick={()=>{setRotation({x:-0.12,y:0.28});setSelected({layer:1,index:0});}}>RÉINITIALISER LA VUE</button></div>
     <svg className="neural-3d-canvas" viewBox="0 0 900 340" role="group" aria-label="Réseau neuronal 3D interactif. Faire glisser pour tourner et cliquer sur un neurone pour l'inspecter." onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
       <defs><radialGradient id="neural-bg"><stop offset="0%" stopColor="#1b3735"/><stop offset="100%" stopColor="#0a141c"/></radialGradient></defs>
       <rect x="0" y="0" width="900" height="340" rx="14" fill="url(#neural-bg)"/>
       {values.slice(0,3).map((layerValues,layer)=>values[layer+1].map((_,nextIndex)=>layerValues.map((__,index)=>{
         const a=nodes.find(n=>n.layer===layer&&n.index===index),b=nodes.find(n=>n.layer===layer+1&&n.index===nextIndex);
         const weight=result.layerParameters?.[layer]?.weights[nextIndex]?.[index]??0;
-        return a&&b?<g key={layer+"-"+index+"-"+nextIndex}><line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={weight>=0?colors[layer]:"#f08d8d"} strokeOpacity={Math.min(.82,.13+Math.abs(weight)*.2)} strokeWidth={Math.min(3,.55+Math.abs(weight)*.5)}/><title>Poids {weight.toFixed(5)} · {weight>=0?"positif":"négatif"}</title></g>:null;
+        return a&&b?<g key={layer+"-"+index+"-"+nextIndex}><line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={weight>=0?colors[layer%colors.length]:"#f08d8d"} strokeOpacity={Math.min(.82,.13+Math.abs(weight)*.2)} strokeWidth={Math.min(3,.55+Math.abs(weight)*.5)}/><title>Poids {weight.toFixed(5)} · {weight>=0?"positif":"négatif"}</title></g>:null;
       })))}
       {nodes.slice().sort((a,b)=>a.depth-b.depth).map(n=><g key={n.layer+"-"+n.index} data-neuron={n.layer+":"+n.index} role="button" tabIndex={0} aria-label={layerNames[n.layer]+" neurone "+(n.index+1)+", activation "+n.value.toFixed(4)} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();setSelected({layer:n.layer,index:n.index});}}} style={{cursor:"pointer"}}>
-        <circle cx={n.x} cy={n.y} r={n.r+5} fill={colors[n.layer]} opacity={selected?.layer===n.layer&&selected?.index===n.index?".24":".08"}/>
+        <circle cx={n.x} cy={n.y} r={n.r+5} fill={colors[n.layer%colors.length]} opacity={selected?.layer===n.layer&&selected?.index===n.index?".24":".08"}/>
         <circle cx={n.x} cy={n.y} r={n.r} fill={colors[n.layer]} stroke={selected?.layer===n.layer&&selected?.index===n.index?"#ffffff":"#d8fff1"} strokeWidth={selected?.layer===n.layer&&selected?.index===n.index?2.5:1}/>
         <text x={n.x} y={n.y+3.5} textAnchor="middle" fill="#07131a" fontSize="9" fontWeight="800">{n.index+1}</text><title>{layerNames[n.layer]} · neurone {n.index+1} · activation {n.value.toFixed(5)}</title>
       </g>)}
-      {layerNames.map((name,i)=><text key={name} x={450+(i-1.5)*205} y="318" textAnchor="middle" fill={colors[i]} fontSize="10" fontWeight="700" letterSpacing="1.2">{name}</text>)}
+      {layerNames.map((name,i)=><text key={name} x={450+(i-(layerNames.length-1)/2)*155} y="318" textAnchor="middle" fill={colors[i%colors.length]} fontSize="10" fontWeight="700" letterSpacing="1.2">{name}</text>)}
     </svg>
     <div className="neural-3d-help">FAIRE GLISSER POUR ORIENTER · CLIQUER SUR UN NEURONE POUR VOIR SA FONCTION ET SON ACTIVATION</div>
     <div className="neural-neuron-detail">
