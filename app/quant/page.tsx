@@ -18,7 +18,7 @@ const NODE_INFO:Record<NodeKey,{title:string;detail:string;status:string}> = {
   execution:{title:"Execution Gateway",detail:"Désactivée. Le terminal affiche des analyses et des candidats uniquement. Aucun ordre réel ou automatique n'est transmis.",status:"DÉSACTIVÉ"}
 };
 const fmt=(n:number|null)=>n===null?"—":n.toLocaleString("fr-FR",{maximumFractionDigits:5});
-const timeframe=60;
+const [timeframe,setTimeframe]=useState(60);
 
 export default function QuantTerminal(){
   const [markets,setMarkets]=useState<Market[]>([]);
@@ -34,6 +34,7 @@ export default function QuantTerminal(){
   const marketsRef=useRef<Market[]>([]);
   const chartRequest=useRef(9000);
   const [clock,setClock]=useState("");
+  const [historyReceivedAt,setHistoryReceivedAt]=useState<number|null>(null);
   useEffect(()=>{selectedRef.current=selected},[selected]);
   useEffect(()=>{marketsRef.current=markets},[markets]);
   useEffect(()=>{const timer=setInterval(()=>setClock(new Date().toISOString().slice(11,19)+" UTC"),1000);return()=>clearInterval(timer)},[]);
@@ -64,7 +65,7 @@ export default function QuantTerminal(){
       if(msg.msg_type==="candles"&&Number(msg.req_id)===chartRequest.current){
         const candles=(msg.candles||[]).map((c:any)=>({epoch:Number(c.epoch),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)}));
         const m=marketsRef.current.find(x=>x.symbol===selectedRef.current);
-        if(m&&candles.length){setMarkets(old=>old.map(x=>x.symbol===m.symbol?{...x,candles}:x));}
+        if(m&&candles.length){setMarkets(old=>old.map(x=>x.symbol===m.symbol?{...x,candles}:x));setHistoryReceivedAt(Date.now());}
       }
     };
     ws.onerror=()=>{if(!disposed){setConnection("ERREUR");setNotice("Connexion au flux public indisponible.");}};
@@ -77,24 +78,31 @@ export default function QuantTerminal(){
     const id=++chartRequest.current;
     socket.current.send(JSON.stringify({ticks_history:selected,end:"latest",count:300,style:"candles",granularity:timeframe,req_id:id}));
     setEvaluations([]);
-  },[selected]);
+  },[selected,timeframe]);
 
   const active=markets.find(m=>m.symbol===selected);
   const sentiment=active?.price!==null&&active?.price!==undefined&&active?.previous!==null&&active?.previous!==undefined?(active.price>=active.previous?"HAUSSIER":"BAISSIER"):"EN ATTENTE";
   const change=active?.price!==null&&active?.price!==undefined&&active?.previous?((active.price-active.previous)/active.previous)*100:null;
   const closedCandles=useMemo(()=>active?.candles.filter(c=>c.epoch+timeframe<=Math.floor(Date.now()/1000))??[],[active?.candles,lastUpdate]);
-  const chartPoints=useMemo(()=>{
-    if(!closedCandles.length)return "";
-    const slice=closedCandles.slice(-90),min=Math.min(...slice.map(c=>c.low)),max=Math.max(...slice.map(c=>c.high)),range=max-min||1;
-    return slice.map((c,i)=>`${20+i*7},${210-((c.close-min)/range)*180}`).join(" ");
-  },[closedCandles]);
   const runAnalysis=useCallback(()=>{
     if(!active?.price||!active.epoch||closedCandles.length<100){setNotice("Analyse indisponible : cours frais et au moins 100 bougies clôturées nécessaires.");return}
     const now=Math.floor(Date.now()/1000);
-    const result=evaluateStrategies({symbol:active.symbol,displayName:active.name,timeframeSeconds:timeframe,candles:active.candles,currentPrice:active.price,lastTickEpoch:active.epoch,receivedAt:now},now);
+    const receivedAt=historyReceivedAt===null?0:Math.floor(historyReceivedAt/1000);
+    const result=evaluateStrategies({symbol:active.symbol,displayName:active.name,timeframeSeconds:timeframe,candles:active.candles,currentPrice:active.price,lastTickEpoch:active.epoch,receivedAt},now);
     setEvaluations(result);setScanBusy(false);setNotice("Analyse terminée. Les résultats sont des candidats non validés, pas des ordres.");
-  },[active,closedCandles.length]);
+  },[active,closedCandles.length,historyReceivedAt]);
   const candidates=evaluations.filter(x=>x.candidate);
+  const regime=useMemo(()=>{
+    if(closedCandles.length<50)return {label:"ÉCHANTILLON INSUFFISANT",detail:"50 bougies clôturées minimum",volatility:"—",trend:"—"};
+    const closes=closedCandles.map(c=>c.close),ranges=closedCandles.slice(-20).map(c=>(c.high-c.low)/Math.max(c.close,1e-12)*100);
+    const mean=closes.slice(-20).reduce((a,b)=>a+b,0)/20;
+    const variance=closes.slice(-20).reduce((a,b)=>a+(b-mean)**2,0)/20;
+    const volatility=Math.sqrt(variance)/mean*100;
+    const fast=closes.slice(-20).reduce((a,b)=>a+b,0)/20,slow=closes.slice(-50).reduce((a,b)=>a+b,0)/50;
+    const trend=Math.abs(fast-slow)/mean*100;
+    const label=volatility>0.35?"VOLATILITÉ ÉLEVÉE":trend>0.08?(fast>slow?"TENDANCE HAUSSIÈRE":"TENDANCE BAISSIÈRE"):"RANGE / CONSOLIDATION";
+    return {label,detail:"Diagnostic descriptif sur 50 clôtures · non prédictif",volatility:volatility.toFixed(3)+" %",trend:trend.toFixed(3)+" %"};
+  },[closedCandles]);
   const stats=[{label:"Marchés en direct",value:markets.filter(m=>m.price!==null&&m.epoch&&Date.now()/1000-m.epoch<20).length.toString(),sub:"Flux Deriv reçu"},{label:"Ticks observés",value:markets.reduce((n,m)=>n+m.ticks,0).toLocaleString("fr-FR"),sub:"Depuis cette session"},{label:"Bougies disponibles",value:closedCandles.length.toString(),sub:"Marché sélectionné · M1"},{label:"Candidats détectés",value:candidates.length.toString(),sub:"Non validés"}];
 
   return <main className="quant-shell">
