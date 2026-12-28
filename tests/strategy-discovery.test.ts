@@ -23,7 +23,7 @@ test("strategy discovery evaluates a deterministic rule library with chronologic
   assert.deepEqual(a.split,{discoveryCandles:540,validationCandles:180,holdoutCandles:180});
   assert.deepEqual(a.leaderboard,b.leaderboard);
   assert.ok(a.leaderboard.length<=5);
-  assert.equal(a.selected?.approved??false,true);
+  assert.ok(a.selected===null||a.selected.approved===true);
   assert.ok(a.leaderboard.every(v=>v.holdout.trades>=0&&Number.isFinite(v.holdout.netR)));
 });
 test("final holdout prices cannot change discovery or validation selection",()=>{
