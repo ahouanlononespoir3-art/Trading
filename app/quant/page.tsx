@@ -46,6 +46,8 @@ function NeuralNetworkInspector({ result }: NeuralNetworkInspectorProps) {
     }));
   },[values,rotation]);
   const selectedNode=selected?nodes.find(n=>n.layer===selected.layer&&n.index===selected.index):null;
+  const selectedParameters=selectedNode&&selectedNode.layer>0?result.layerParameters?.[selectedNode.layer-1]:null;
+  const incoming=selectedNode&&selectedParameters?selectedParameters.weights[selectedNode.index].map((weight,index)=>({index,weight,activation:values[selectedNode.layer-1]?.[index]??0,contribution:weight*(values[selectedNode.layer-1]?.[index]??0)})):[];
   const colors=["#72b9ee","#55d9ae","#b99af5","#f4c36e"];
   const onPointerDown=(event:ReactPointerEvent<SVGSVGElement>)=>{
     drag.current={x:event.clientX,y:event.clientY,rx:rotation.x,ry:rotation.y};moved.current=false;
@@ -76,8 +78,9 @@ function NeuralNetworkInspector({ result }: NeuralNetworkInspectorProps) {
     </svg>
     <div className="neural-3d-help">FAIRE GLISSER POUR ORIENTER · CLIQUER SUR UN NEURONE POUR VOIR SA FONCTION ET SON ACTIVATION</div>
     <div className="neural-neuron-detail">
-      {selectedNode?<><div><small>{layerNames[selectedNode.layer]} · N° {selectedNode.index+1}</small><b>{selectedNode.layer===0?featureNames[selectedNode.index]??"Variable d'entrée":selectedNode.layer===3?"Probabilité directionnelle": "Neurone dense · activation tanh"}</b><span>{selectedNode.layer===0?"Variable normalisée fournie au réseau.":selectedNode.layer===3?"Sortie sigmoïde du modèle, interprétée comme probabilité expérimentale.":"Combine les sorties de la couche précédente à l'aide de poids entraînés et d'un biais."}</span></div><strong>{selectedNode.value.toFixed(5)}</strong></>:<span>Sélectionner un neurone dans le graphe.</span>}
+      {selectedNode?<><div><small>{layerNames[selectedNode.layer]} · N° {selectedNode.index+1}</small><b>{selectedNode.layer===0?featureNames[selectedNode.index]??"Variable d'entrée":selectedNode.layer===3?"Probabilité directionnelle": "Neurone dense · activation tanh"}</b><span>{selectedNode.layer===0?"Entrée normalisée fournie au réseau.":selectedNode.layer===3?"Sortie sigmoïde : probabilité expérimentale de hausse de la prochaine bougie.":"Somme pondérée des activations précédentes, ajout du biais, puis activation tanh."}</span></div><strong>{selectedNode.value.toFixed(5)}</strong></>:<span>Sélectionner un neurone dans le graphe.</span>}
     </div>
+    {selectedNode&&selectedNode.layer>0&&selectedParameters&&<div className="neural-weights"><div className="neural-weights-heading"><b>CALCUL INTERNE DU NEURONE</b><span>Biais : {selectedParameters.biases[selectedNode.index].toFixed(5)}</span></div><div className="neural-weight-list">{incoming.map(item=><div key={item.index}><span>Neurone précédent {item.index+1}</span><small>Activation {item.activation.toFixed(4)}</small><small>Poids {item.weight.toFixed(5)}</small><b>{item.contribution.toFixed(5)}</b></div>)}</div><p>Somme des contributions + biais → {selectedNode.layer===3?"sigmoïde":"tanh"} → activation affichée. Les poids sont ceux réellement appris par ce modèle.</p></div>}
   </div>;
 }
 
