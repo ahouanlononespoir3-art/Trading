@@ -1,0 +1,129 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { evaluateStrategies } from "../../src/lib/engine/strategies";
+import type { MarketCandle, StrategyEvaluation } from "../../src/lib/engine/types";
+import "./quant.css";
+
+type Market = { symbol:string; name:string; price:number|null; previous:number|null; epoch:number|null; ticks:number; candles:MarketCandle[] };
+type NodeKey = "feed"|"regime"|"statistics"|"ml"|"risk"|"decision"|"execution";
+const NODE_INFO:Record<NodeKey,{title:string;detail:string;status:string}> = {
+  feed:{title:"Market Data Feed",detail:"Flux public Deriv en lecture seule : catalogue réel, ticks et bougies OHLC. Les données périmées sont écartées.",status:"DONNÉES"},
+  regime:{title:"Market Regime Engine",detail:"Classe les conditions observées : tendance, range ou volatilité élevée. Le diagnostic reste descriptif tant que l'échantillon est insuffisant.",status:"RÉGIME"},
+  statistics:{title:"Statistical Engine",detail:"Calcule les indicateurs et les comportements statistiques à partir des bougies clôturées. Aucune donnée future n'est utilisée.",status:"STATISTIQUES"},
+  ml:{title:"Machine Learning Research",detail:"Espace réservé aux modèles entraînés et validés chronologiquement. Aucun modèle non évalué n'influence actuellement les candidats.",status:"RECHERCHE"},
+  risk:{title:"Risk Engine",detail:"Contrôle les distances théoriques SL/TP et les contraintes de risque. Pas d'allocation réelle ni d'ordre envoyé.",status:"RISQUE"},
+  decision:{title:"Quant Decision Engine",detail:"Confronte les sorties des moteurs et conserve uniquement les candidats produits par le moteur déterministe existant. Aucun score de confiance fictif.",status:"DÉCISION"},
+  execution:{title:"Execution Gateway",detail:"Désactivée. Le terminal affiche des analyses et des candidats uniquement. Aucun ordre réel ou automatique n'est transmis.",status:"DÉSACTIVÉ"}
+};
+const fmt=(n:number|null)=>n===null?"—":n.toLocaleString("fr-FR",{maximumFractionDigits:5});
+const timeframe=60;
+
+export default function QuantTerminal(){
+  const [markets,setMarkets]=useState<Market[]>([]);
+  const [selected,setSelected]=useState("");
+  const [connection,setConnection]=useState("CONNEXION…");
+  const [notice,setNotice]=useState("Connexion au flux public Deriv en lecture seule.");
+  const [node,setNode]=useState<NodeKey>("decision");
+  const [evaluations,setEvaluations]=useState<StrategyEvaluation[]>([]);
+  const [lastUpdate,setLastUpdate]=useState<number|null>(null);
+  const [scanBusy,setScanBusy]=useState(false);
+  const socket=useRef<WebSocket|null>(null);
+  const selectedRef=useRef("");
+  const marketsRef=useRef<Market[]>([]);
+  const chartRequest=useRef(9000);
+  const [clock,setClock]=useState("");
+  useEffect(()=>{selectedRef.current=selected},[selected]);
+  useEffect(()=>{marketsRef.current=markets},[markets]);
+  useEffect(()=>{const timer=setInterval(()=>setClock(new Date().toISOString().slice(11,19)+" UTC"),1000);return()=>clearInterval(timer)},[]);
+
+  useEffect(()=>{
+    let disposed=false;
+    const ws=new WebSocket("wss://api.derivws.com/trading/v1/options/ws/public");
+    socket.current=ws;
+    ws.onopen=()=>{if(disposed)return;setConnection("EN DIRECT");setNotice("Catalogue Deriv demandé. Les cours seront affichés uniquement après réception réelle.");ws.send(JSON.stringify({active_symbols:"brief",req_id:1}))};
+    ws.onmessage=(event)=>{
+      let msg:any;try{msg=JSON.parse(event.data)}catch{return}
+      if(msg.error){setNotice("Flux Deriv : "+msg.error.message);return}
+      if(msg.msg_type==="active_symbols"){
+        const all=(msg.active_symbols||[]).filter((s:any)=>/synthetic_index/i.test(String(s.market||""))&&/volatility|boom|crash|step|range break/i.test(String(s.display_name||s.underlying_symbol_name||"")));
+        const preferred=["Volatility 100 Index","Volatility 75 Index","Volatility 50 Index","Boom 500 Index","Crash 500 Index"];
+        const ordered=[...preferred.map(name=>all.find((s:any)=>String(s.display_name||s.underlying_symbol_name)===name)).filter(Boolean),...all].filter((s:any,i,a)=>a.findIndex((x:any)=>(x.underlying_symbol||x.symbol)===(s.underlying_symbol||s.symbol))===i).slice(0,12);
+        const mapped:Market[]=ordered.map((s:any)=>({symbol:String(s.underlying_symbol||s.symbol),name:String(s.display_name||s.underlying_symbol_name),price:null,previous:null,epoch:null,ticks:0,candles:[]}));
+        if(disposed)return;setMarkets(mapped);marketsRef.current=mapped;
+        if(mapped.length){setSelected(mapped[0].symbol);selectedRef.current=mapped[0].symbol;mapped.forEach((m,i)=>ws.send(JSON.stringify({ticks:m.symbol,subscribe:1,req_id:100+i})));ws.send(JSON.stringify({ticks_history:mapped[0].symbol,end:"latest",count:300,style:"candles",granularity:timeframe,req_id:9000}));setNotice(mapped.length+" marchés synthétiques réels reconnus dans le catalogue Deriv.");}
+        else setNotice("Aucun marché synthétique reconnu dans le catalogue reçu.");
+      }
+      if(msg.msg_type==="tick"&&msg.tick){
+        const t=msg.tick,symbol=String(t.symbol||"");const price=Number(t.quote),epoch=Number(t.epoch);
+        if(!Number.isFinite(price)||!Number.isFinite(epoch))return;
+        setMarkets(old=>old.map(m=>m.symbol===symbol?{...m,previous:m.price??price,price,epoch,ticks:m.ticks+1}:m));
+        setLastUpdate(Date.now());
+      }
+      if(msg.msg_type==="candles"&&Number(msg.req_id)===chartRequest.current){
+        const candles=(msg.candles||[]).map((c:any)=>({epoch:Number(c.epoch),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)}));
+        const m=marketsRef.current.find(x=>x.symbol===selectedRef.current);
+        if(m&&candles.length){setMarkets(old=>old.map(x=>x.symbol===m.symbol?{...x,candles}:x));}
+      }
+    };
+    ws.onerror=()=>{if(!disposed){setConnection("ERREUR");setNotice("Connexion au flux public indisponible.");}};
+    ws.onclose=()=>{if(!disposed)setConnection("HORS LIGNE")};
+    return()=>{disposed=true;socket.current=null;ws.close()};
+  },[]);
+
+  useEffect(()=>{
+    if(!selected||!socket.current||socket.current.readyState!==WebSocket.OPEN)return;
+    const id=++chartRequest.current;
+    socket.current.send(JSON.stringify({ticks_history:selected,end:"latest",count:300,style:"candles",granularity:timeframe,req_id:id}));
+    setEvaluations([]);
+  },[selected]);
+
+  const active=markets.find(m=>m.symbol===selected);
+  const sentiment=active?.price!==null&&active?.price!==undefined&&active?.previous!==null&&active?.previous!==undefined?(active.price>=active.previous?"HAUSSIER":"BAISSIER"):"EN ATTENTE";
+  const change=active?.price!==null&&active?.price!==undefined&&active?.previous?((active.price-active.previous)/active.previous)*100:null;
+  const closedCandles=useMemo(()=>active?.candles.filter(c=>c.epoch+timeframe<=Math.floor(Date.now()/1000))??[],[active?.candles,lastUpdate]);
+  const chartPoints=useMemo(()=>{
+    if(!closedCandles.length)return "";
+    const slice=closedCandles.slice(-90),min=Math.min(...slice.map(c=>c.low)),max=Math.max(...slice.map(c=>c.high)),range=max-min||1;
+    return slice.map((c,i)=>`${20+i*7},${210-((c.close-min)/range)*180}`).join(" ");
+  },[closedCandles]);
+  const runAnalysis=useCallback(()=>{
+    if(!active?.price||!active.epoch||closedCandles.length<100){setNotice("Analyse indisponible : cours frais et au moins 100 bougies clôturées nécessaires.");return}
+    const now=Math.floor(Date.now()/1000);
+    const result=evaluateStrategies({symbol:active.symbol,displayName:active.name,timeframeSeconds:timeframe,candles:active.candles,currentPrice:active.price,lastTickEpoch:active.epoch,receivedAt:now},now);
+    setEvaluations(result);setScanBusy(false);setNotice("Analyse terminée. Les résultats sont des candidats non validés, pas des ordres.");
+  },[active,closedCandles.length]);
+  const candidates=evaluations.filter(x=>x.candidate);
+  const stats=[{label:"Marchés en direct",value:markets.filter(m=>m.price!==null&&m.epoch&&Date.now()/1000-m.epoch<20).length.toString(),sub:"Flux Deriv reçu"},{label:"Ticks observés",value:markets.reduce((n,m)=>n+m.ticks,0).toLocaleString("fr-FR"),sub:"Depuis cette session"},{label:"Bougies disponibles",value:closedCandles.length.toString(),sub:"Marché sélectionné · M1"},{label:"Candidats détectés",value:candidates.length.toString(),sub:"Non validés"}];
+
+  return <main className="quant-shell">
+    <header className="quant-topbar"><Link href="/quant" className="quant-brand"><b>K</b><span>KRONOS <i>QUANT-AI</i><small>AGENTIC QUANT RESEARCH TERMINAL</small></span></Link><div className="quant-top-right"><span className="quant-clock">{clock||"— UTC"}</span><span className={"quant-connection "+(connection==="EN DIRECT"?"live":"")}>● {connection}</span><Link href="/" className="back-base">← Projet de base</Link></div></header>
+    <div className="quant-context"><div><small>MARKET SENTIMENT</small><strong className={sentiment==="HAUSSIER"?"positive":sentiment==="BAISSIER"?"negative":""}>{sentiment}</strong><span>{active?.name||"En attente du catalogue"} · {change===null?"variation indisponible":(change>=0?"+":"")+change.toFixed(3)+"%"}</span></div><div className="market-pills"><small>MARCHÉS ACTIFS</small>{markets.slice(0,6).map(m=><button key={m.symbol} className={selected===m.symbol?"chosen":""} onClick={()=>setSelected(m.symbol)}><i/> {m.name.replace(" Index","")}</button>)}</div></div>
+    <div className="quant-layout">
+      <aside className="quant-sidebar">
+        <section className="quant-card agent-status"><small>QUANT AGENT STATUS</small><h2 className={connection==="EN DIRECT"?"positive":""}>{connection}</h2><div className="quant-status-line"><span>Data pipeline</span><b>{markets.length?"ACTIF":"ATTENTE"}</b></div><div className="quant-status-line"><span>Execution gateway</span><b className="muted-status">DÉSACTIVÉ</b></div><div className="quant-status-line"><span>Model</span><b>Rule Engine v1</b></div><button className="quant-primary" onClick={runAnalysis} disabled={!active?.price||scanBusy}>LANCER L'ANALYSE QUANT</button><p className="quant-small-note">Recherche et simulation uniquement. Aucun ordre réel.</p></section>
+        <section className="quant-card"><div className="quant-card-heading"><h3>QUANT OVERVIEW</h3><span>SESSION</span></div>{stats.map(s=><div className="quant-metric" key={s.label}><div><small>{s.label}</small><b>{s.value}</b></div><span>{s.sub}</span></div>)}<div className="quant-progress"><i style={{width:Math.min(100,closedCandles.length/300*100)+"%"}}/></div><small className="quant-footnote">Profondeur historique : {closedCandles.length}/300 bougies M1</small></section>
+        <section className="quant-card"><h3>RESEARCH WORKSPACE</h3><div className="quant-status-line"><span>Backtesting</span><b>DISPONIBLE DANS LABO</b></div><div className="quant-status-line"><span>Machine learning</span><b>À VALIDER</b></div><div className="quant-status-line"><span>Paper trading</span><b>NON ACTIVÉ</b></div><Link className="quant-secondary" href="/">Ouvrir le projet de base ↗</Link></section>
+      </aside>
+      <section className="quant-main">
+        <section className="quant-card graph-card"><div className="quant-card-heading"><div><h3>QUANT NODE-GRAPH · DECISION ARCHITECTURE</h3><small>Cliquer sur un moteur pour inspecter son rôle</small></div><span className="architecture-tag">RESEARCH ONLY</span></div>
+          <div className="node-graph">
+            <svg viewBox="0 0 900 310" role="img" aria-label="Architecture des moteurs quantitatifs">
+              <defs><marker id="q-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6" fill="none" stroke="#53d6a0" strokeWidth="1.2"/></marker></defs>
+              <path d="M145 92 C205 92 205 60 270 60 M145 92 C205 92 205 150 270 150 M145 220 C205 220 205 150 270 150 M145 220 C205 220 205 250 270 250 M390 60 C455 60 455 150 520 150 M390 150 L520 150 M390 250 C455 250 455 150 520 150 M640 150 C700 150 700 92 755 92 M640 150 C700 150 700 220 755 220" fill="none" stroke="#53d6a0" strokeWidth="2" opacity=".8" markerEnd="url(#q-arrow)"/>
+              <path d="M815 125 L815 190" stroke="#d8a75a" strokeWidth="2" fill="none"/>
+              {[[24,60,121,64,"MARKET DATA"],[24,188,121,64,"SENTIMENT"],[270,28,120,64,"REGIME"],[270,118,120,64,"STATISTICS"],[270,218,120,64,"RISK ENGINE"],[520,118,120,64,"QUANT AI"],[755,60,120,64,"DECISION"],[755,188,120,64,"EXECUTION"]].map(([x,y,w,h,label],i)=><g key={i}><rect x={x as number} y={y as number} width={w as number} height={h as number} rx="10" fill={i===7?"#292a2c":"#142a27"} stroke={i===7?"#876d43":"#3c9e7a"} strokeWidth="1.5"/><text x={(x as number)+(w as number)/2} y={(y as number)+(h as number)/2+4} textAnchor="middle" fill="#dcece5" fontSize="13">{label as string}</text></g>)}
+            </svg>
+            <div className="node-buttons">{(["feed","regime","statistics","ml","risk","decision","execution"] as NodeKey[]).map(k=><button key={k} className={node===k?"node-selected":""} onClick={()=>setNode(k)}>{NODE_INFO[k].title}</button>)}</div>
+          </div>
+          <div className="node-inspector"><div><small>{NODE_INFO[node].status}</small><b>{NODE_INFO[node].title}</b></div><p>{NODE_INFO[node].detail}</p></div>
+        </section>
+        <section className="quant-card chart-card"><div className="quant-card-heading"><div><h3>LIVE MARKET CHART</h3><small>{active?.name||"Sélection d'un marché"} · M1 · OHLC Deriv</small></div><div className="chart-price">{fmt(active?.price??null)}</div></div><div className="quant-chart"><svg viewBox="0 0 660 240" preserveAspectRatio="none"><defs><pattern id="q-grid" width="66" height="48" patternUnits="userSpaceOnUse"><path d="M66 0H0V48" fill="none" stroke="#28343d" strokeWidth="1"/></pattern></defs><rect width="660" height="240" fill="url(#q-grid)"/>{closedCandles.slice(-65).map((c,i)=>{const lo=Math.min(...closedCandles.slice(-65).map(x=>x.low)),hi=Math.max(...closedCandles.slice(-65).map(x=>x.high)),r=hi-lo||1,y=(v:number)=>210-(v-lo)/r*185;const x=10+i*10;const up=c.close>=c.open;return <g key={c.epoch} stroke={up?"#52d99d":"#e07878"} fill={up?"#52d99d":"#e07878"}><path d={`M${x+3} ${y(c.high)} V${y(c.low)}`} strokeWidth="1"/><rect x={x} y={Math.min(y(c.open),y(c.close))} width="6" height={Math.max(1,Math.abs(y(c.open)-y(c.close)))} /></g>})}{!closedCandles.length&&<text x="330" y="120" fill="#82939e" textAnchor="middle" fontSize="12">En attente de 100+ bougies clôturées</text>}</svg></div><div className="quant-chart-footer"><span>{closedCandles.length} bougies clôturées reçues</span><span>{lastUpdate?"Dernier tick reçu":"En attente du premier tick"}</span></div></section>
+        <section className="quant-card"><div className="quant-card-heading"><div><h3>STRATEGY SIGNALS & MODEL OUTPUTS</h3><small>Sorties du moteur actuel · aucun score inventé</small></div><span className="architecture-tag">CANDIDATES ONLY</span></div>{evaluations.length?evaluations.map(e=><div className="quant-signal" key={e.strategyId}><div><b>{e.label}</b><small>{e.candidate?e.candidate.direction+" · Entrée "+fmt(e.candidate.entry):e.reason}</small></div><span className={e.candidate?"positive":"muted-status"}>{e.candidate?"CANDIDAT":"AUCUN SETUP"}</span></div>):<div className="quant-empty">Aucune analyse exécutée. Sélectionner un marché puis lancer l'analyse.</div>}</section>
+        <p className="quant-notice">{notice}</p>
+      </section>
+    </div>
+    <footer className="quant-footer">KRONOS QUANT-AI · TERMINAL DE RECHERCHE · DONNÉES PUBLIQUES DERIV · PAS D'EXÉCUTION D'ORDRES</footer>
+  </main>;
+}
