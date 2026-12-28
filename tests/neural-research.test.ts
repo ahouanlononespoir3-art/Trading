@@ -24,6 +24,8 @@ test("neural research trains an MLP and reports untouched chronological test met
  assert.ok(result.hiddenNeuronActivations?.every(Number.isFinite));
  assert.deepEqual(result.layerActivations?.map(layer=>layer.length),[6,8,4,1]);
  assert.ok(result.layerActivations?.flat().every(Number.isFinite));
+ assert.deepEqual(result.layerParameters?.map(layer=>[layer.weights.length,layer.weights[0].length]),[[8,6],[4,8],[1,4]]);
+ assert.ok(result.layerParameters?.every(layer=>layer.biases.every(Number.isFinite)&&layer.weights.flat().every(Number.isFinite)));
  assert.equal(result.approvedForResearch,(result.relativeBrierImprovementPercent??-Infinity)>=2);
 });
 test("neural research rejects malformed candles and duplicate timestamps",()=>{
