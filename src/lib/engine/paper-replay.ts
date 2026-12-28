@@ -50,7 +50,7 @@ export function replayPaperCandidates(input: {
   const costsR = input.costsR ?? 0;
   const limitations = [
     "Simulation OHLC : l'ordre réel des mouvements à l'intérieur d'une bougie est inconnu.",
-    "Si stop et objectif sont touchés dans la même bougie, le stop est compté en premier par prudence.",
+    "Si stop et objectif sont touchés dans la même bougie, le stop est compté en premier par prudence. Un objectif touché uniquement dans la bougie d’entrée n’est pas crédité, car son ordre par rapport au remplissage est inconnu.",
     "Le remplissage à l'entrée suppose un passage du cours dans le niveau ; profondeur, latence et liquidité ne sont pas modélisées.",
     "Les coûts sont un forfait en R par trade et doivent être calibrés au contrat Deriv.",
     "Les trades sont évalués indépendamment : aucune concurrence de capital, corrélation ou limite de positions simultanées.",
@@ -74,19 +74,20 @@ export function replayPaperCandidates(input: {
         Math.abs(Math.abs(candidate.entry-candidate.stopLoss)-candidate.riskDistance)>Math.max(1e-8,candidate.riskDistance*1e-5)) {
       rejected.push({candidateId:candidate?.id??"unknown",reason:"Niveaux, direction ou horodatage invalides."}); continue;
     }
-    let filled=false, closed=false;
+    let filled=false, closed=false, entryCandleEpoch:number|null=null;
     for (const candle of candles) {
       if (candle.epoch<=candidate.createdAt) continue;
       if (candle.epoch>candidate.validUntil) break;
       if (!filled) {
         if (candle.low>candidate.entry||candle.high<candidate.entry) continue;
         filled=true;
+        entryCandleEpoch=candle.epoch;
       }
       const stopHit=candidate.direction==="BUY"?candle.low<=candidate.stopLoss:candle.high>=candidate.stopLoss;
       const targetHit=candidate.direction==="BUY"?candle.high>=candidate.takeProfit:candle.low<=candidate.takeProfit;
       let exit:number|undefined, reason:PaperTrade["exitReason"];
       if (stopHit) { exit=candle.open!==undefined&&(candidate.direction==="BUY"?candle.open<candidate.stopLoss:candle.open>candidate.stopLoss)?candle.open:candidate.stopLoss; reason="STOP_LOSS"; }
-      else if (targetHit) { exit=candle.open!==undefined&&(candidate.direction==="BUY"?candle.open>candidate.takeProfit:candle.open<candidate.takeProfit)?candle.open:candidate.takeProfit; reason="TAKE_PROFIT"; }
+      else if (targetHit && candle.epoch!==entryCandleEpoch) { exit=candle.open!==undefined&&(candidate.direction==="BUY"?candle.open>candidate.takeProfit:candle.open<candidate.takeProfit)?candle.open:candidate.takeProfit; reason="TAKE_PROFIT"; }
       if (exit!==undefined) {
         const grossR=(candidate.direction==="BUY"?exit-candidate.entry:candidate.entry-exit)/candidate.riskDistance;
         const netR=grossR-costsR;
