@@ -1,1 +1,14 @@
 .workspace-switcher{position:sticky;top:0;z-index:100;background:#081018;border-bottom:1px solid #263541;padding:8px 20px}.workspace-switcher-inner{max-width:1600px;margin:auto;display:flex;align-items:center;gap:10px}.workspace-switcher-brand{font-size:10px;font-weight:800;letter-spacing:1.4px;color:#aab9c3;margin-right:12px}.workspace-link{display:flex;align-items:center;gap:8px;text-decoration:none;color:#9aaab5;border:1px solid #2c3a46;border-radius:7px;padding:8px 12px;font-size:11px}.workspace-link.active{background:#173126;border-color:#397454;color:#b4f1cf}.workspace-link.quant-active{background:#182c38;border-color:#4b829b;color:#c0e7f5}.workspace-dot{width:7px;height:7px;border-radius:50%;background:#778a96}.base-dot{background:#7bd8a5}.quant-dot{background:#6bc4e5}.workspace-new{font-size:8px;letter-spacing:.8px;color:#8ed7f0}.workspace-separation{margin-left:auto;color:#71818d;font-size:9px}@media(max-width:700px){.workspace-switcher{padding:7px 9px}.workspace-switcher-inner{gap:6px;flex-wrap:wrap}.workspace-switcher-brand{display:none}.workspace-link{font-size:9px;padding:7px 8px}.workspace-separation{width:100%;margin:0;font-size:8px;text-align:center}}
+
+/* Shared workspace navigation — premium glass treatment */
+.workspace-switcher{position:sticky;top:0;z-index:100;background:rgba(7,10,25,.88);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border-bottom:1px solid rgba(139,151,255,.2);padding:9px 20px;box-shadow:0 8px 30px rgba(0,0,0,.16)}
+.workspace-switcher-inner{max-width:1600px}
+.workspace-switcher-brand{color:#c4ceff;letter-spacing:1.6px}
+.workspace-link{background:rgba(16,22,49,.65);border-color:rgba(139,151,255,.2);color:#b8c4e8;border-radius:9px;transition:.2s}
+.workspace-link:hover{border-color:rgba(112,215,244,.5);color:#fff;background:rgba(93,120,255,.12)}
+.workspace-link.active,.workspace-link.quant-active{background:linear-gradient(110deg,rgba(98,130,255,.24),rgba(153,103,255,.17),rgba(64,203,226,.1));border-color:rgba(125,177,255,.48);color:#eff4ff;box-shadow:0 0 20px rgba(100,132,255,.1),inset 0 1px rgba(255,255,255,.06)}
+.base-dot{background:#73e5f1;box-shadow:0 0 10px rgba(115,229,241,.55)}
+.quant-dot{background:#b18aff;box-shadow:0 0 10px rgba(177,138,255,.55)}
+.workspace-new{color:#83eaf2}
+.workspace-separation{color:#8795bf}
+@media(max-width:700px){.workspace-switcher{padding:7px 9px}.workspace-separation{color:#8795bf}}
