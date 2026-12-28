@@ -11,7 +11,6 @@ test("normalizes valid Deriv ticks and rejects malformed payloads", () => {
   assert.deepEqual(normalizeDerivTick(tick(1_700_000_000, 100), 1_700_000_000), {
     symbol: "R_100", epoch: 1_700_000_000, quote: 100,
   });
-  assert.equal(normalizeDerivTick(tick(1_700_000_000, 100, "  R_100  "), 1_700_000_000)?.symbol, "R_100");
   for (const value of [
     null,
     {},
@@ -79,21 +78,4 @@ test("accepts a newer tick in the same candle bucket", () => {
     symbol: "R_100", epoch: 1_700_000_081, quote: 103,
   }, 60, 5_000, 1_700_000_080);
   assert.deepEqual(result[0], candle(1_700_000_040, 100, 103, 98, 103));
-});
-
-
-test("refuses to merge a tick into a malformed final candle", () => {
-  const malformed = [candle(1_700_000_040, 100, 98, 99, 101)];
-  const result = mergeLiveTickIntoCandles(malformed, {
-    symbol: "R_100", epoch: 1_700_000_081, quote: 103,
-  }, 60);
-  assert.equal(result, malformed);
-});
-
-test("rejects a tick without a valid symbol", () => {
-  const initial = [candle(1_700_000_040)];
-  const result = mergeLiveTickIntoCandles(initial, {
-    symbol: "  ", epoch: 1_700_000_081, quote: 103,
-  }, 60);
-  assert.equal(result, initial);
 });

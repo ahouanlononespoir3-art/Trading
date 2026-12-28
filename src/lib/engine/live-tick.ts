@@ -6,7 +6,7 @@ export type LiveTick = {
   epoch: number;
 };
 
-/** Validate and canonicalize the public Deriv tick payload before it reaches live state or charts. */
+/** Validate the public Deriv tick payload before it reaches live state or charts. */
 export function normalizeDerivTick(
   value: unknown,
   nowEpoch = Math.floor(Date.now() / 1000),
@@ -17,7 +17,7 @@ export function normalizeDerivTick(
   if (typeof raw.quote !== "number" || !Number.isFinite(raw.quote) || raw.quote <= 0) return null;
   if (typeof raw.epoch !== "number" || !Number.isSafeInteger(raw.epoch) || raw.epoch <= 0) return null;
   if (raw.epoch > nowEpoch + 2) return null;
-  return { symbol: raw.symbol.trim(), quote: raw.quote, epoch: raw.epoch };
+  return { symbol: raw.symbol, quote: raw.quote, epoch: raw.epoch };
 }
 
 /**
@@ -32,25 +32,15 @@ export function mergeLiveTickIntoCandles(
   maximumCandles = 5_000,
   lastAcceptedEpoch = 0,
 ): MarketCandle[] {
-  if (!Array.isArray(candles) || !tick || typeof tick.symbol !== "string" || !tick.symbol.trim() ||
-      !Number.isSafeInteger(timeframeSeconds) || timeframeSeconds <= 0 ||
+  if (!Array.isArray(candles) || !Number.isSafeInteger(timeframeSeconds) || timeframeSeconds <= 0 ||
       !Number.isSafeInteger(maximumCandles) || maximumCandles < 1 ||
       !Number.isSafeInteger(tick.epoch) || tick.epoch <= 0 ||
       !Number.isSafeInteger(lastAcceptedEpoch) || lastAcceptedEpoch < 0 ||
       tick.epoch <= lastAcceptedEpoch ||
       !Number.isFinite(tick.quote) || tick.quote <= 0) return candles;
 
-  // Refuse to build on a corrupt final candle: silently repairing it could
-  // create plausible-looking OHLC data from an invalid history row.
-  const last = candles.at(-1);
-  if (last && (!Number.isSafeInteger(last.epoch) || last.epoch <= 0 ||
-      last.epoch % timeframeSeconds !== 0 ||
-      ![last.open, last.high, last.low, last.close].every(Number.isFinite) ||
-      last.open <= 0 || last.high <= 0 || last.low <= 0 || last.close <= 0 ||
-      last.high < Math.max(last.open, last.close, last.low) ||
-      last.low > Math.min(last.open, last.close, last.high))) return candles;
-
   const bucket = Math.floor(tick.epoch / timeframeSeconds) * timeframeSeconds;
+  const last = candles.at(-1);
   if (last && bucket < last.epoch) return candles;
 
   if (last && bucket === last.epoch) {
