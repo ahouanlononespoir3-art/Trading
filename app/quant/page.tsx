@@ -5,6 +5,7 @@ import Link from "next/link";
 import { evaluateStrategies } from "../../src/lib/engine/strategies";
 import type { MarketCandle, StrategyEvaluation } from "../../src/lib/engine/types";
 import { runWalkForwardBacktest, type WalkForwardBacktestResult } from "../../src/lib/engine/backtest";
+import { buildPortfolioRiskPlan } from "../../src/lib/engine/portfolio-risk";
 import "./quant.css";
 
 type Market = { symbol:string; name:string; price:number|null; previous:number|null; epoch:number|null; ticks:number; candles:MarketCandle[] };
@@ -32,6 +33,9 @@ export default function QuantTerminal(){
   const [scanBusy,setScanBusy]=useState(false);
   const [backtest,setBacktest]=useState<WalkForwardBacktestResult|null>(null);
   const [backtestBusy,setBacktestBusy]=useState(false);
+  const [accountEquity,setAccountEquity]=useState(1000);
+  const [tradeRiskPercent,setTradeRiskPercent]=useState(0.5);
+  const [maxPortfolioRiskPercent,setMaxPortfolioRiskPercent]=useState(2);
   const socket=useRef<WebSocket|null>(null);
   const selectedRef=useRef("");
   const marketsRef=useRef<Market[]>([]);
@@ -78,10 +82,17 @@ export default function QuantTerminal(){
 
   useEffect(()=>{
     if(!selected||!socket.current||socket.current.readyState!==WebSocket.OPEN)return;
-    const id=++chartRequest.current;
-    setHistoryReceivedAt(null);
-    socket.current.send(JSON.stringify({ticks_history:selected,end:"latest",count:300,style:"candles",granularity:timeframe,req_id:id}));
+    const refreshHistory=()=>{
+      if(!socket.current||socket.current.readyState!==WebSocket.OPEN)return;
+      const id=++chartRequest.current;
+      setHistoryReceivedAt(null);
+      socket.current.send(JSON.stringify({ticks_history:selected,end:"latest",count:300,style:"candles",granularity:timeframe,req_id:id}));
+    };
+    refreshHistory();
+    const interval=setInterval(refreshHistory,25_000);
     setEvaluations([]);
+    setBacktest(null);
+    return()=>clearInterval(interval);
   },[selected,timeframe]);
 
   const active=markets.find(m=>m.symbol===selected);
@@ -97,6 +108,8 @@ export default function QuantTerminal(){
     setEvaluations(result);setScanBusy(false);setNotice("Analyse terminée. Les résultats sont des candidats non validés, pas des ordres.");
   },[active,closedCandles.length,historyReceivedAt]);
   const candidates=evaluations.filter(x=>x.candidate);
+  const riskCandidates=candidates.flatMap(item=>item.candidate?[item.candidate]:[]);
+  const portfolioRisk=useMemo(()=>buildPortfolioRiskPlan({equity:accountEquity,perTradeRiskPercent:tradeRiskPercent,maxPortfolioRiskPercent,candidates:riskCandidates}),[accountEquity,tradeRiskPercent,maxPortfolioRiskPercent,riskCandidates]);
   const runBacktest=useCallback(()=>{
     if(!active||closedCandles.length<150){setNotice("Backtest indisponible : au moins 150 bougies clôturées continues sont nécessaires.");return}
     setBacktestBusy(true);
@@ -126,7 +139,7 @@ export default function QuantTerminal(){
     <div className="quant-layout">
       <aside className="quant-sidebar">
         <section className="quant-card agent-status"><small>QUANT AGENT STATUS</small><h2 className={connection==="EN DIRECT"?"positive":""}>{connection}</h2><div className="quant-status-line"><span>Data pipeline</span><b>{markets.length?"ACTIF":"ATTENTE"}</b></div><div className="quant-status-line"><span>Execution gateway</span><b className="muted-status">DÉSACTIVÉ</b></div><div className="quant-status-line"><span>Model</span><b>Rule Engine v1</b></div><button className="quant-primary" onClick={runAnalysis} disabled={!active?.price||scanBusy}>LANCER L'ANALYSE QUANT</button><p className="quant-small-note">Recherche et simulation uniquement. Aucun ordre réel.</p></section>
-        <section className="quant-card"><div className="quant-card-heading"><h3>QUANT OVERVIEW</h3><span>SESSION</span></div>{stats.map(s=><div className="quant-metric" key={s.label}><div><small>{s.label}</small><b>{s.value}</b></div><span>{s.sub}</span></div>)}<div className="quant-progress"><i style={{width:Math.min(100,closedCandles.length/300*100)+"%"}}/></div><small className="quant-footnote">Profondeur historique : {closedCandles.length}/300 bougies M1</small></section>
+        <section className="quant-card"><div className="quant-card-heading"><h3>QUANT OVERVIEW</h3><span>SESSION</span></div>{stats.map(s=><div className="quant-metric" key={s.label}><div><small>{s.label}</small><b>{s.value}</b></div><span>{s.sub}</span></div>)}<div className="quant-progress"><i style={{width:Math.min(100,closedCandles.length/300*100)+"%"}}/></div><small className="quant-footnote">Profondeur historique : {closedCandles.length}/300 bougies M{timeframe/60}</small></section>
         <section className="quant-card"><h3>RESEARCH WORKSPACE</h3><div className="quant-status-line"><span>Backtesting</span><b>WALK-FORWARD</b></div><div className="quant-status-line"><span>Machine learning</span><b>À VALIDER</b></div><div className="quant-status-line"><span>Paper trading</span><b>NON ACTIVÉ</b></div><Link className="quant-secondary" href="/">Ouvrir le projet de base ↗</Link></section>
       </aside>
       <section className="quant-main">
