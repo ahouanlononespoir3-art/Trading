@@ -15,6 +15,7 @@ export type NeuralResearchResult = {
   bestValidationBrier: number | null;
   hiddenNeuronActivations: number[] | null;
   layerActivations: number[][] | null;
+  layerParameters: Array<{ weights: number[][]; biases: number[] }> | null;
   limitations: string[];
 };
 
@@ -122,7 +123,7 @@ export function runNeuralResearch(candles: MarketCandle[]): NeuralResearchResult
     brierScore: null as number | null, baselineBrierScore: null as number | null,
     accuracyPercent: null as number | null, relativeBrierImprovementPercent: null as number | null,
     approvedForResearch: false, epochsTrained: 0, bestValidationBrier: null as number | null,
-    hiddenNeuronActivations: null as number[] | null, layerActivations: null as number[][] | null, limitations: LIMITATIONS
+    hiddenNeuronActivations: null as number[] | null, layerActivations: null as number[][] | null, layerParameters: null as Array<{ weights: number[][]; biases: number[] }> | null, limitations: LIMITATIONS
   };
   if (!validCandles(candles)) return { ...base, status: "INSUFFICIENT_DATA" };
   const samples = makeSamples(candles), trainEnd = Math.floor(samples.length * .6), valEnd = Math.floor(samples.length * .8);
@@ -152,6 +153,6 @@ export function runNeuralResearch(candles: MarketCandle[]): NeuralResearchResult
     brierScore: brier, baselineBrierScore: baseline, accuracyPercent: accuracy,
     relativeBrierImprovementPercent: improvement, approvedForResearch: improvement !== null && improvement >= 2,
     epochsTrained: bestEpoch, bestValidationBrier: bestScore,
-    hiddenNeuronActivations: forward(best, last)[1], layerActivations: forward(best, last)
+    hiddenNeuronActivations: forward(best, last)[1], layerActivations: forward(best, last), layerParameters: best.map(layer => ({ weights: layer.weights.map(row => [...row]), biases: [...layer.biases] }))
   };
 }
