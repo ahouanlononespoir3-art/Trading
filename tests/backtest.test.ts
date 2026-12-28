@@ -186,3 +186,14 @@ test("walk-forward creates the exact requested fold count for uneven partitions"
     assert.equal(result.folds[i].testStartEpoch, result.folds[i - 1].testEndEpoch);
   }
 });
+
+
+test("backtest rejects null candle rows without throwing", () => {
+  const candles = flatHistory(220);
+  (candles as unknown[])[25] = null;
+  const result = runWalkForwardBacktest({
+    symbol: "R_100", displayName: "Volatility 100 Index",
+    timeframeSeconds: 60, candles,
+  });
+  assert.equal(result.status, "INSUFFICIENT_DATA");
+});
