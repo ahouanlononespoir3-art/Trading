@@ -52,7 +52,7 @@ function NeuralNetworkInspector({ result, trained }: NeuralNetworkInspectorProps
   const selectedNode=selected?nodes.find(n=>n.layer===selected.layer&&n.index===selected.index):null;
   const selectedParameters=selectedNode&&selectedNode.layer>0?result.layerParameters?.[selectedNode.layer-1]:null;
   const incoming=selectedNode&&selectedParameters?selectedParameters.weights[selectedNode.index].map((weight,index)=>({index,weight,activation:values[selectedNode.layer-1]?.[index]??0,contribution:weight*(values[selectedNode.layer-1]?.[index]??0)})):[];
-  const colors=["#72b9ee","#55d9ae","#b99af5","#f4c36e","#f08d8d","#7dd3fc"];
+  const colors=["#58c7ff","#8a72ff","#53e8f5","#b08cff","#62aaff","#d2b5ff"];
   const onPointerDown=(event:ReactPointerEvent<SVGSVGElement>)=>{
     const target=event.target as Element;
     pressedNode.current=target.closest("[data-neuron]")?.getAttribute("data-neuron")??null;
@@ -75,7 +75,7 @@ function NeuralNetworkInspector({ result, trained }: NeuralNetworkInspectorProps
   return <div className="neural-3d-wrap">
     <div className="neural-3d-toolbar"><span>{trained ? "DEEP MLP ENTRAÎNÉ" : "APERÇU ARCHITECTURE · EN ATTENTE D’ENTRAÎNEMENT"} · {result.architecture.reduce((sum,n)=>sum+n,0)} NEURONES · {result.architecture.slice(1).reduce((sum,n,index)=>sum+n*result.architecture[index],0)} CONNEXIONS</span><button type="button" onClick={()=>{setRotation({x:-0.12,y:0.28});setSelected({layer:1,index:0});}}>RÉINITIALISER LA VUE</button></div>
     <svg className="neural-3d-canvas" viewBox="0 0 900 340" role="group" aria-label="Réseau neuronal 3D interactif. Faire glisser pour tourner et cliquer sur un neurone pour l'inspecter." onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
-      <defs><radialGradient id="neural-bg"><stop offset="0%" stopColor="#1b3735"/><stop offset="100%" stopColor="#0a141c"/></radialGradient></defs>
+      <defs><radialGradient id="neural-bg"><stop offset="0%" stopColor="#17234b"/><stop offset="58%" stopColor="#0c1430"/><stop offset="100%" stopColor="#070b19"/></radialGradient><linearGradient id="neuron-core" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#e9fbff"/><stop offset="24%" stopColor="#77dfff"/><stop offset="62%" stopColor="#8b76ff"/><stop offset="100%" stopColor="#282d72"/></linearGradient><linearGradient id="neuron-edge"><stop stopColor="#69eaff"/><stop offset="50%" stopColor="#a78bfa"/><stop offset="100%" stopColor="#61a7ff"/></linearGradient><filter id="neuron-glow" x="-250%" y="-250%" width="600%" height="600%"><feGaussianBlur stdDeviation="4" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter><filter id="synapse-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.8" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
       <rect x="0" y="0" width="900" height="340" rx="14" fill="url(#neural-bg)"/>
       {values.slice(0,values.length-1).map((layerValues,layer)=>values[layer+1].map((_,nextIndex)=>layerValues.map((__,index)=>{
         const a=nodes.find(n=>n.layer===layer&&n.index===index),b=nodes.find(n=>n.layer===layer+1&&n.index===nextIndex);
@@ -83,9 +83,9 @@ function NeuralNetworkInspector({ result, trained }: NeuralNetworkInspectorProps
         return a&&b?<g key={layer+"-"+index+"-"+nextIndex}><line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={weight>=0?colors[layer%colors.length]:"#f08d8d"} strokeOpacity={Math.min(.82,.13+Math.abs(weight)*.2)} strokeWidth={Math.min(3,.55+Math.abs(weight)*.5)}/><title>Poids {weight.toFixed(5)} · {weight>=0?"positif":"négatif"}</title></g>:null;
       })))}
       {nodes.slice().sort((a,b)=>a.depth-b.depth).map(n=><g key={n.layer+"-"+n.index} data-neuron={n.layer+":"+n.index} role="button" tabIndex={0} aria-label={layerNames[n.layer]+" neurone "+(n.index+1)+", activation "+n.value.toFixed(4)} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();setSelected({layer:n.layer,index:n.index});}}} style={{cursor:"pointer"}}>
-        <circle cx={n.x} cy={n.y} r={n.r+5} fill={colors[n.layer%colors.length]} opacity={selected?.layer===n.layer&&selected?.index===n.index?".24":".08"}/>
-        <circle cx={n.x} cy={n.y} r={n.r} fill={colors[n.layer%colors.length]} stroke={selected?.layer===n.layer&&selected?.index===n.index?"#ffffff":"#d8fff1"} strokeWidth={selected?.layer===n.layer&&selected?.index===n.index?2.5:1}/>
-        <text x={n.x} y={n.y+3.5} textAnchor="middle" fill="#07131a" fontSize="9" fontWeight="800">{n.index+1}</text><title>{layerNames[n.layer]} · neurone {n.index+1} · activation {n.value.toFixed(5)}</title>
+        <circle className="neuron-aura" cx={n.x} cy={n.y} r={n.r+8} fill={colors[n.layer%colors.length]} opacity={selected?.layer===n.layer&&selected?.index===n.index?".36":".16"}/>
+        <circle className="neuron-core" cx={n.x} cy={n.y} r={n.r} fill="url(#neuron-core)" stroke={selected?.layer===n.layer&&selected?.index===n.index?"#ffffff":"url(#neuron-edge)"} strokeWidth={selected?.layer===n.layer&&selected?.index===n.index?2.5:1.4}/>
+        <text x={n.x} y={n.y+3.5} textAnchor="middle" fill="#101735" fontSize="9" fontWeight="800">{n.index+1}</text><title>{layerNames[n.layer]} · neurone {n.index+1} · activation {n.value.toFixed(5)}</title>
       </g>)}
       {layerNames.map((name,i)=><text key={name} x={450+(i-(layerNames.length-1)/2)*155} y="318" textAnchor="middle" fill={colors[i%colors.length]} fontSize="10" fontWeight="700" letterSpacing="1.2">{name}</text>)}
     </svg>
