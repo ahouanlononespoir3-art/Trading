@@ -45,7 +45,7 @@ export function summarizeMultiTimeframeAlignment(
     const sellTimeframes = [...group.sell].sort((a,b)=>a-b);
     const alignedTimeframes = [...new Set([...buyTimeframes, ...sellTimeframes])].sort((a,b)=>a-b);
     const conflict = buyTimeframes.length > 0 && sellTimeframes.length > 0;
-    const direction = conflict ? "MIXED" : buyTimeframes.length ? "BUY" : "SELL";
+    const direction: TimeframeAlignment["direction"] = conflict ? "MIXED" : buyTimeframes.length ? "BUY" : "SELL";
     return {
       market: group.market, strategyId: group.strategyId, label: group.label,
       direction, buyTimeframes, sellTimeframes, alignedTimeframes,
