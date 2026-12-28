@@ -126,9 +126,9 @@ export default function QuantTerminal(){
   const runBacktest=useCallback(()=>{
     if(!active||closedCandles.length<150){setNotice("Backtest indisponible : au moins 150 bougies clôturées continues sont nécessaires.");return}
     setBacktestBusy(true);
-    const result=runWalkForwardBacktest({symbol:active.symbol,displayName:active.name,timeframeSeconds:timeframe,candles:closedCandles,warmupFraction:0.5,foldCount:5,minimumCandles:150,costs:{spreadR:spreadCostR,slippageRPerSide,commissionRPerSide:commissionCostRPerSide}});
+    const result=runWalkForwardBacktest({symbol:active.symbol,displayName:active.name,timeframeSeconds:timeframe,candles:closedCandles,warmupFraction:0.5,foldCount:5,minimumCandles:150,costs:{spreadR:spreadCostR,slippageRPerSide:slippageCostRPerSide,commissionRPerSide:commissionCostRPerSide}});
     setBacktest(result);setBacktestBusy(false);
-    setNotice(result.status==="COMPLETED"?"Walk-forward terminé sur des fenêtres chronologiques disjointes. Les coûts réels ne sont pas encore paramétrés.":"Historique insuffisant ou invalide pour le walk-forward.");
+    setNotice(result.status==="COMPLETED"?"Walk-forward terminé sur des fenêtres chronologiques disjointes avec les coûts configurés.":"Historique insuffisant ou invalide pour le walk-forward.");
   },[active,closedCandles,timeframe,spreadCostR,slippageCostRPerSide,commissionCostRPerSide]);
   const chartSlice=useMemo(()=>closedCandles.slice(-65),[closedCandles]);
   const chartRange=useMemo(()=>({low:chartSlice.length?Math.min(...chartSlice.map(c=>c.low)):0,high:chartSlice.length?Math.max(...chartSlice.map(c=>c.high)):1}),[chartSlice]);
