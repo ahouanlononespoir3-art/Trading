@@ -165,7 +165,7 @@ const fmt=(n:number|null)=>n===null?"—":n.toLocaleString("fr-FR",{maximumFract
   const candidates=evaluations.filter(x=>x.candidate);
   const riskCandidates=candidates.flatMap(item=>item.candidate?[item.candidate]:[]);
   const portfolioRisk=useMemo(()=>buildPortfolioRiskPlan({equity:accountEquity,perTradeRiskPercent:tradeRiskPercent,maxPortfolioRiskPercent,candidates:riskCandidates}),[accountEquity,tradeRiskPercent,maxPortfolioRiskPercent,riskCandidates]);
-{
+  const runStrategyDiscovery=useCallback(()=>{
     if(!active||closedCandles.length<400){setNotice("Découverte autonome indisponible : 400 bougies clôturées continues minimum.");return}
     setDiscoveryBusy(true);
     const costR=spreadCostR+2*slippageCostRPerSide+2*commissionCostRPerSide;
