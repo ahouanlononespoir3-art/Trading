@@ -53,12 +53,28 @@ export default function VirtualPortfolio({engineId,view}:Props){
   },[baseUrl,publishableKey,saveSession]);
 
   useEffect(()=>{
-    try{
-      const raw=window.sessionStorage.getItem(STORAGE_KEY);
-      if(raw){const parsed=JSON.parse(raw) as AuthSession;if(parsed.access_token&&parsed.refresh_token&&parsed.expires_at)saveSession(parsed);}
-    }catch{window.sessionStorage.removeItem(STORAGE_KEY);}
-    setAuthReady(true);
-  },[saveSession]);
+    let cancelled=false;
+    const restore=async()=>{
+      try{
+        const hash=new URLSearchParams(window.location.hash.replace(/^#/,""));
+        const access=hash.get("access_token"),refresh=hash.get("refresh_token");
+        if(access&&refresh&&baseUrl&&publishableKey){
+          const response=await fetch(baseUrl+"/auth/v1/user",{headers:{apikey:publishableKey,Authorization:"Bearer "+access},cache:"no-store"});
+          const user=response.ok?await response.json():null;
+          if(!cancelled){
+            saveSession({access_token:access,refresh_token:refresh,expires_at:Math.floor(Date.now()/1000)+Number(hash.get("expires_in")||3600),email:user?.email||""});
+            window.history.replaceState(null,"",window.location.pathname+window.location.search);
+          }
+          return;
+        }
+        const raw=window.sessionStorage.getItem(STORAGE_KEY);
+        if(raw){const parsed=JSON.parse(raw) as AuthSession;if(parsed.access_token&&parsed.refresh_token&&parsed.expires_at&&!cancelled)saveSession(parsed);}
+      }catch{window.sessionStorage.removeItem(STORAGE_KEY);}
+      finally{if(!cancelled)setAuthReady(true);}
+    };
+    void restore();
+    return()=>{cancelled=true;};
+  },[baseUrl,publishableKey,saveSession]);
 
   useEffect(()=>{
     if(!session)return;
@@ -73,10 +89,10 @@ export default function VirtualPortfolio({engineId,view}:Props){
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)){setNotice("Saisis une adresse e-mail valide.");return;}
     setBusy(true);setNotice("");
     try{
-      const response=await fetch(baseUrl+"/auth/v1/otp",{method:"POST",headers:{apikey:publishableKey,"Content-Type":"application/json"},body:JSON.stringify({email:normalized,create_user:false}),cache:"no-store"});
+      const response=await fetch(baseUrl+"/auth/v1/otp?redirect_to="+encodeURIComponent(window.location.origin+"/"),{method:"POST",headers:{apikey:publishableKey,"Content-Type":"application/json"},body:JSON.stringify({email:normalized,create_user:false}),cache:"no-store"});
       const body=await response.json().catch(()=>({}));
       if(!response.ok)throw new Error(body.msg||body.message||"Connexion impossible. Le compte doit être préalablement invité.");
-      setEmail(normalized);setOtpSent(true);setNotice("Code envoyé si cette adresse possède déjà un compte autorisé. Vérifie ta boîte e-mail.");
+      setEmail(normalized);setOtpSent(true);setNotice("Lien de connexion ou code envoyé si cette adresse possède déjà un compte autorisé. Ouvre le lien reçu, ou saisis le code à 6 chiffres si le modèle d’e-mail en fournit un.");
     }catch(error){setNotice(error instanceof Error?error.message:"Erreur d'authentification");}
     finally{setBusy(false);}
   };
@@ -165,7 +181,7 @@ export default function VirtualPortfolio({engineId,view}:Props){
     {!session?<div className="vp-auth">
       <div><b>Accès privé au portefeuille</b><p>Connexion par code e-mail. Seul le compte propriétaire préalablement autorisé peut consulter ou modifier ces données. Aucun compte public n'est créé.</p></div>
       <label>E-mail du compte autorisé<input type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="adresse@exemple.com" disabled={otpSent}/></label>
-      {otpSent&&<label>Code de connexion à 6 chiffres<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="000000"/></label>}
+      {otpSent&&<label>Code e-mail à 6 chiffres (si fourni)<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="000000"/></label>}
       <div className="vp-actions">{!otpSent?<button onClick={requestOtp} disabled={busy}>{busy?"ENVOI…":"ENVOYER LE CODE"}</button>:<><button onClick={verifyOtp} disabled={busy||otp.length!==6}>{busy?"VÉRIFICATION…":"VÉRIFIER ET OUVRIR"}</button><button className="vp-quiet" onClick={()=>{setOtpSent(false);setOtp("");}}>Changer d'adresse</button></>}</div>
     </div>:!portfolio?<div className="vp-locked"><b>Compte connecté · {session.email}</b><p>Ce compte n'est pas encore associé au portefeuille {engineId}. L'accès reste fermé tant que le propriétaire n'a pas été attribué côté administration.</p><button className="vp-quiet" onClick={signOut}>SE DÉCONNECTER</button></div>:<>
       <div className="vp-account"><span>{session.email}</span><button className="vp-quiet" onClick={signOut}>DÉCONNEXION</button></div>
