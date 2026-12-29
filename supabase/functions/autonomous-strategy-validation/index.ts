@@ -51,8 +51,11 @@ Deno.serve(async(req:Request)=>{
    const strategies=await rest("autonomous_strategies?engine_id=eq."+source.engine+"&select=id,engine_id,strategy_key,family,status,version,paper_started_at,activated_at&order=discovered_at.asc") as Strategy[];
    const strategyMap=new Map(strategies.map(s=>[s.strategy_key,s]));
    const candidates=await rest(source.table+"?select=id,symbol,market_name,timeframe,"+source.key+",direction,entry,stop_loss,take_profit,candle_at,created_at&order=created_at.desc&limit=1000") as Candidate[];
+   const uniqueMap=new Map<string,Candidate>();
+   for(const c of candidates){const family=norm(String((c as any)[source.key]||""));const key=family+"|"+c.symbol+"|"+c.timeframe+"|"+c.candle_at;if(!uniqueMap.has(key))uniqueMap.set(key,c);}
+   const uniqueCandidates=[...uniqueMap.values()];
    const grouped=new Map<string,Candidate[]>();
-   for(const c of candidates){const keyName=norm(String((c as any)[source.key]||""));if(!strategyMap.has(keyName))continue;const k=c.symbol+"|"+c.timeframe;const list=grouped.get(k)||[];list.push(c);grouped.set(k,list);}
+   for(const c of uniqueCandidates){const keyName=norm(String((c as any)[source.key]||""));if(!strategyMap.has(keyName))continue;const k=c.symbol+"|"+c.timeframe;const list=grouped.get(k)||[];list.push(c);grouped.set(k,list);}
    const candleMap=new Map<string,Candle[]>();let candleFailures=0;
    for(const [k,list] of grouped){
     const [symbol,timeframe]=k.split("|");
@@ -61,14 +64,14 @@ Deno.serve(async(req:Request)=>{
    }
    const byStrategy=new Map<string,Observation[]>();
    const observations:Observation[]=[];
-   for(const c of candidates){
+   for(const c of uniqueCandidates){
     const sk=norm(String((c as any)[source.key]||"")),strategy=strategyMap.get(sk);if(!strategy)continue;
     const k=c.symbol+"|"+c.timeframe,bars=candleMap.get(k);if(!bars)continue;
     const o=resolve(c,bars);o.engine_id=source.engine;o.strategy_id=strategy.id;o.source_table=source.table;
     observations.push(o);const list=byStrategy.get(strategy.id)||[];list.push(o);byStrategy.set(strategy.id,list);
    }
    for(let i=0;i<observations.length;i+=250){
-    await rest("autonomous_strategy_observations?on_conflict=engine_id,source_table,source_candidate_id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(observations.slice(i,i+250))});
+    await rest("autonomous_strategy_observations?on_conflict=engine_id,strategy_id,symbol,timeframe,candidate_at",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(observations.slice(i,i+250))});
    }
    const strategyResults=[];
    for(const [id,items0] of byStrategy){
@@ -100,11 +103,11 @@ Deno.serve(async(req:Request)=>{
       await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({validation_metrics:{...normal.validation,discovery:normal.discovery},holdout_metrics:normal.holdout,stress_metrics:stress,approval_evidence:evidence,updated_at:new Date().toISOString()})});
     }
     if(strategyStatus==="paper"&&paperStartedAt){
-      const paperCandidates=candidates.filter(c=>norm(String((c as any)[source.key]||""))===strategy.strategy_key&&Date.parse(c.created_at)>Date.parse(paperStartedAt!));
+      const paperCandidates=uniqueCandidates.filter(c=>norm(String((c as any)[source.key]||""))===strategy.strategy_key&&Date.parse(c.created_at)>Date.parse(paperStartedAt!));
       const newPaper:Observation[]=paperCandidates.map(c=>{const o=resolve(c,candleMap.get(c.symbol+"|"+c.timeframe)||[]);o.engine_id=source.engine;o.strategy_id=id;o.source_table=source.table;return o;});
       for(let pi=0;pi<newPaper.length;pi+=200){
         const batch=newPaper.slice(pi,pi+200).map(o=>({...o,outcome:o.outcome,result_r:o.result_r}));
-        await rest("autonomous_strategy_paper_trades?on_conflict=engine_id,source_table,source_candidate_id",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify(batch)});
+        await rest("autonomous_strategy_paper_trades?on_conflict=engine_id,strategy_id,symbol,timeframe,candidate_at",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify(batch)});
       }
       const paperRows=await rest("autonomous_strategy_paper_trades?strategy_id=eq."+id+"&select=id,engine_id,strategy_id,source_table,source_candidate_id,symbol,timeframe,direction,entry,stop_loss,take_profit,candidate_at,outcome,result_r,bars_to_resolution,resolved_at,data_quality&order=candidate_at.asc&limit=5000") as any[];
       for(const pending of paperRows.filter(p=>p.outcome==="PENDING")){
@@ -143,7 +146,7 @@ Deno.serve(async(req:Request)=>{
       strategyResults.push({strategy_id:id,trades:n,status:strategyStatus,paper_trades:strategyStatus==="paper",blockers});
     }
    }
-   summary.push({engine:source.engine,candidates:candidates.length,market_timeframe_groups:grouped.size,candle_failures:candleFailures,observations:observations.length,resolved:observations.filter(x=>x.outcome==="TP"||x.outcome==="SL").length,ambiguous:observations.filter(x=>x.outcome==="AMBIGUOUS").length,pending:observations.filter(x=>x.outcome==="PENDING").length,strategies:strategyResults});
+   summary.push({engine:source.engine,candidates:candidates.length,unique_candidate_candles:uniqueCandidates.length,market_timeframe_groups:grouped.size,candle_failures:candleFailures,observations:observations.length,resolved:observations.filter(x=>x.outcome==="TP"||x.outcome==="SL").length,ambiguous:observations.filter(x=>x.outcome==="AMBIGUOUS").length,pending:observations.filter(x=>x.outcome==="PENDING").length,strategies:strategyResults});
   }catch(e){errors.push(source.engine+": "+String(e).slice(0,300));}
  }
  return Response.json({status:errors.length?"partial":"completed",results:summary,errors,promotion_enabled:false,live_orders:false,note:"Backtests chronologiques uniquement. Les stratégies restent inactives jusqu'à validation paper indépendante de 14 jours et 30 trades."});
