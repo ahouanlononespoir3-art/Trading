@@ -110,7 +110,7 @@ export default function VirtualPortfolio({engineId,view}:Props){
       const query="?select=engine_id,initial_capital,currency,realized_pnl,updated_at&engine_id=eq."+engineId;
       const [portfolioResponse,positionsResponse]=await Promise.all([
         fetch(baseUrl+"/rest/v1/virtual_portfolios"+query,{headers,cache:"no-store"}),
-        fetch(baseUrl+"/rest/v1/virtual_positions?select=*&engine_id=eq."+engineId+"&order=opened_at.desc",{headers,cache:"no-store",headers:{"apikey":publishableKey,Authorization:"Bearer "+session.access_token,Prefer:"count=exact","Range":"0-4999"}})
+        fetch(baseUrl+"/rest/v1/virtual_positions?select=*&engine_id=eq."+engineId+"&order=opened_at.desc",{headers:{apikey:publishableKey,Authorization:"Bearer "+session.access_token,Prefer:"count=exact","Range":"0-4999"},cache:"no-store"})
       ]);
       if(portfolioResponse.status===401||positionsResponse.status===401)throw new Error("Session expirée. Reconnecte-toi.");
       if(!portfolioResponse.ok||!positionsResponse.ok)throw new Error("Lecture du portefeuille refusée ("+portfolioResponse.status+"/"+positionsResponse.status+").");
