@@ -7,7 +7,7 @@ The `autonomous-strategy-validation` Edge Function runs every 30 minutes for DER
 - TP and SL touched in the same OHLC candle are AMBIGUOUS and excluded from win/loss statistics.
 - Outcomes are persisted in `autonomous_strategy_observations`, isolated by engine and source candidate.
 - Metrics are split chronologically into discovery, validation, and holdout samples. Three walk-forward folds and explicit 0.10R/0.20R cost-stress scenarios are stored on each strategy version.
-- The worker never emits confirmed signals, opens positions, or sends orders.
+- Once a strategy reaches the independently approved active state, only fresh candidates from that exact strategy version are passed through the trusted confirmation RPC. The existing virtual portfolio allocator then handles position sizing and the monitor closes TP/SL. No real orders are sent.
 
 QUANT 1 persists validated OHLC candles in the shared public market-data table `deriv_market_candles`. Only public market data is shared; candidates, metrics, research state and portfolios remain engine-isolated.
 
