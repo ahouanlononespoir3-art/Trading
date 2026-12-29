@@ -20,7 +20,8 @@ Deno.serve(async(req:Request)=>{
  const run=(await rest("autonomous_research_runs",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify([{engine_id:"QUANT_1",status:"running",metadata:{worker:"quant-autonomous-research",timeframes:["M15","H1","H4"],candidate_status:"RESEARCH_ONLY"}}])}))[0];
  const ws=new WebSocket("wss://api.derivws.com/trading/v1/options/ws/public");
  const pending=new Map<number,{resolve:(v:any)=>void;reject:(e:Error)=>void;timer:number}>();let rid=0;
- const ask=(payload:Record<string,unknown>)=>new Promise<any>((resolve,reject)=>{const id=++rid;const timer=setTimeout(()=>{pending.delete(id);reject(new Error("Deriv timeout"));},9000);pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({...payload,req_id:id}));});
+ const ask=(payload:Record<string,unknown>)=>new Promise<any>((resolve,reject)=>{const id=++rid;const timer=setTimeout(()=>{pending.delete(id);reject(new Error("Deriv timeout"));},12000);pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({...payload,req_id:id}));});
+  const askWithRetry=async(payload:Record<string,unknown>,attempts=2)=>{let lastError:unknown;for(let attempt=0;attempt<attempts;attempt++){try{return await ask(payload);}catch(error){lastError=error;if(attempt+1<attempts)await new Promise(resolve=>setTimeout(resolve,300*(attempt+1)));}}throw lastError instanceof Error?lastError:new Error(String(lastError));};
  try{
   await new Promise<void>((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error("Connexion Deriv timeout")),10000);ws.onopen=()=>{clearTimeout(timer);resolve();};ws.onerror=()=>{clearTimeout(timer);reject(new Error("WebSocket Deriv indisponible"));};ws.onmessage=e=>{let d:any;try{d=JSON.parse(String(e.data));}catch{return;}const id=Number(d.req_id||d.echo_req?.req_id||0),p=pending.get(id);if(!p)return;pending.delete(id);clearTimeout(p.timer);d.error?p.reject(new Error(d.error.message||"Deriv error")):p.resolve(d);};ws.onclose=()=>{for(const p of pending.values()){clearTimeout(p.timer);p.reject(new Error("Socket fermé"));}pending.clear();};});
   const catalog=await ask({active_symbols:"brief"});
@@ -40,7 +41,7 @@ Deno.serve(async(req:Request)=>{
     const quote=Number(tick.tick?.quote),epoch=Number(tick.tick?.epoch),clock=Math.floor(Date.now()/1000);
     if(!finite(quote)||!Number.isSafeInteger(epoch)||epoch<=0||clock-epoch>15||epoch>clock+2)throw new Error("Tick périmé");
     ticksOk++;
-    const historyResults=await Promise.all(FRAMES.map(frame=>ask({ticks_history:market.symbol,end:"latest",count:260,style:"candles",granularity:frame.seconds})
+    const historyResults=await Promise.all(FRAMES.map(frame=>askWithRetry({ticks_history:market.symbol,end:"latest",count:260,style:"candles",granularity:frame.seconds})
       .then((response:any)=>({ok:true,response})).catch((error:any)=>({ok:false,error}))));
     for(let index=0;index<FRAMES.length;index++){
      const frame=FRAMES[index],result=historyResults[index];
