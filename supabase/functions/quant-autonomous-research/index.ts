@@ -49,9 +49,9 @@ Deno.serve(async(req:Request)=>{
      const response=result.response;
      const candles:Candle[]=(Array.isArray(response.candles)?response.candles:[]).map((x:any)=>({epoch:Number(x.epoch),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close)} as Candle))
       .filter((x:Candle)=>Number.isSafeInteger(x.epoch)&&x.epoch>0&&x.epoch%frame.seconds===0&&x.epoch+frame.seconds<=clock&&[x.open,x.high,x.low,x.close].every(finite)&&x.high>=Math.max(x.open,x.close,x.low)&&x.low<=Math.min(x.open,x.close,x.high));
-     if(candles.length<100||clock-(candles[candles.length-1].epoch+frame.seconds)>frame.seconds*2){failed++;continue;}
+     if(candles.length<100||clock-(candles[candles.length-1].epoch+frame.seconds)>frame.seconds*2){failed++;failedTasks.push(market.symbol+":"+frame.name+":insufficient_or_stale_candles("+candles.length+")");continue;}
      let continuous=true;for(let i=1;i<candles.length;i++)if(candles[i].epoch-candles[i-1].epoch!==frame.seconds){continuous=false;break;}
-     if(!continuous){failed++;continue;}
+     if(!continuous){failed++;failedTasks.push(market.symbol+":"+frame.name+":candle_gap");continue;}
      historyOk++;
      const persisted=candles.map(x=>({symbol:market.symbol,timeframe:frame.name,candle_at:new Date(x.epoch*1000).toISOString(),open:x.open,high:x.high,low:x.low,close:x.close}));
      for(let ci=0;ci<persisted.length;ci+=100){await rest("deriv_market_candles?on_conflict=symbol,timeframe,candle_at",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(persisted.slice(ci,ci+100))});}
