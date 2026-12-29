@@ -53,6 +53,8 @@ Deno.serve(async(req:Request)=>{
      let continuous=true;for(let i=1;i<candles.length;i++)if(candles[i].epoch-candles[i-1].epoch!==frame.seconds){continuous=false;break;}
      if(!continuous){failed++;continue;}
      historyOk++;
+     const persisted=candles.map(x=>({symbol:market.symbol,timeframe:frame.name,candle_at:new Date(x.epoch*1000).toISOString(),open:x.open,high:x.high,low:x.low,close:x.close}));
+     for(let ci=0;ci<persisted.length;ci+=100){await rest("deriv_market_candles?on_conflict=symbol,timeframe,candle_at",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(persisted.slice(ci,ci+100))});}
      const closes=candles.map(x=>x.close),last=closes.length-1,previous=last-1;
      const e20=ema(closes,20),e50=ema(closes,50),vol=atr(candles);
      if(!finite(vol)||Math.abs(quote-closes[last])>vol*.25)continue;
