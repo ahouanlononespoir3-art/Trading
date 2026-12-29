@@ -11,6 +11,7 @@ type Position = { id:string; signal_id:string; symbol:string; side:"BUY"|"SELL";
 type Props = { engineId:EngineId; view:"active"|"history" };
 
 const STORAGE_KEY="di_virtual_portfolio_auth_v1";
+const OWNER_EMAIL="ahouanlononespoir3@gmail.com";
 const fmt=(value:number,currency:Currency)=>new Intl.NumberFormat("fr-FR",{style:"currency",currency,maximumFractionDigits:currency==="XOF"?0:2}).format(Number.isFinite(value)?value:0);
 const n=(value:string|number|null|undefined)=>value===null||value===undefined?0:Number(value);
 const statusLabel=(status:Position["status"])=>status==="CLOSED_TP"?"TAKE PROFIT":status==="CLOSED_SL"?"STOP LOSS":"CLÔTURÉ";
@@ -18,7 +19,7 @@ const statusLabel=(status:Position["status"])=>status==="CLOSED_TP"?"TAKE PROFIT
 export default function VirtualPortfolio({engineId,view}:Props){
   const [session,setSession]=useState<AuthSession|null>(null);
   const [authReady,setAuthReady]=useState(false);
-  const [email,setEmail]=useState("");
+  const [email,setEmail]=useState(OWNER_EMAIL);
   const [otp,setOtp]=useState("");
   const [otpSent,setOtpSent]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -86,13 +87,13 @@ export default function VirtualPortfolio({engineId,view}:Props){
   const requestOtp=async()=>{
     if(!baseUrl||!publishableKey){setNotice("Configuration Supabase publique manquante sur le déploiement.");return;}
     const normalized=email.trim().toLowerCase();
-    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)){setNotice("Saisis une adresse e-mail valide.");return;}
+    if(normalized!==OWNER_EMAIL){setNotice("Cette connexion est réservée au propriétaire autorisé.");return;}
     setBusy(true);setNotice("");
     try{
-      const response=await fetch(baseUrl+"/auth/v1/otp?redirect_to="+encodeURIComponent(window.location.origin+"/"),{method:"POST",headers:{apikey:publishableKey,"Content-Type":"application/json"},body:JSON.stringify({email:normalized,create_user:false}),cache:"no-store"});
+      const response=await fetch(baseUrl+"/auth/v1/otp?redirect_to="+encodeURIComponent(window.location.origin+"/"),{method:"POST",headers:{apikey:publishableKey,"Content-Type":"application/json"},body:JSON.stringify({email:normalized,create_user:true}),cache:"no-store"});
       const body=await response.json().catch(()=>({}));
-      if(!response.ok)throw new Error(body.msg||body.message||"Connexion impossible. Le compte doit être préalablement invité.");
-      setEmail(normalized);setOtpSent(true);setNotice("Lien de connexion ou code envoyé si cette adresse possède déjà un compte autorisé. Ouvre le lien reçu, ou saisis le code à 6 chiffres si le modèle d’e-mail en fournit un.");
+      if(!response.ok)throw new Error(body.msg||body.message||"Impossible de créer la session propriétaire. Réessaie plus tard.");
+      setEmail(normalized);setOtpSent(true);setNotice("E-mail de vérification envoyé. Ouvre le lien reçu ou saisis le code à 6 chiffres. Le compte propriétaire et ses deux accès seront attribués automatiquement après vérification.");
     }catch(error){setNotice(error instanceof Error?error.message:"Erreur d'authentification");}
     finally{setBusy(false);}
   };
@@ -167,8 +168,8 @@ export default function VirtualPortfolio({engineId,view}:Props){
   return <section className="vp-card" aria-label={"Portefeuille virtuel "+engineId}>
     <div className="vp-heading"><div><span className="vp-kicker">{engineId==="DERIV"?"DERIV INTELLIGENCE":"QUANT 1"} · CAPITAL SIMULÉ</span><h3>PORTFEUILLE VIRTUEL</h3><p>Positions issues exclusivement des signaux confirmés. Aucun ordre réel.</p><p>Unités virtuelles normalisées (point_value = 1), sans réplication des contrats ni des frais réels Deriv.</p></div><span className="vp-tag">PAPER ONLY</span></div>
     {!session?<div className="vp-auth">
-      <div><b>Accès privé au portefeuille</b><p>Connexion par code e-mail. Seul le compte propriétaire préalablement autorisé peut consulter ou modifier ces données. Aucun compte public n'est créé.</p></div>
-      <label>E-mail du compte autorisé<input type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="adresse@exemple.com" disabled={otpSent}/></label>
+      <div><b>Accès privé au portefeuille</b><p>Connexion par e-mail réservée au propriétaire autorisé. Aucun autre compte ne peut être créé dans cette application.</p></div>
+      <label>E-mail du propriétaire autorisé<input type="email" autoComplete="email" value={email} readOnly disabled={otpSent}/></label>
       {otpSent&&<label>Code e-mail à 6 chiffres (si fourni)<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="000000"/></label>}
       <div className="vp-actions">{!otpSent?<button onClick={requestOtp} disabled={busy}>{busy?"ENVOI…":"ENVOYER LE CODE"}</button>:<><button onClick={verifyOtp} disabled={busy||otp.length!==6}>{busy?"VÉRIFICATION…":"VÉRIFIER ET OUVRIR"}</button><button className="vp-quiet" onClick={()=>{setOtpSent(false);setOtp("");}}>Changer d'adresse</button></>}</div>
     </div>:!portfolio?<div className="vp-locked"><b>Compte connecté · {session.email}</b><p>Ce compte n'est pas encore associé au portefeuille {engineId}. L'accès reste fermé tant que le propriétaire n'a pas été attribué côté administration.</p><button className="vp-quiet" onClick={signOut}>SE DÉCONNECTER</button></div>:<>
