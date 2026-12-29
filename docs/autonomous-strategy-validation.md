@@ -2,7 +2,7 @@
 
 The `autonomous-strategy-validation` Edge Function runs every 30 minutes for DERIV and QUANT 1 independently.
 
-- Each persisted candidate is replayed only against candles strictly after its signal candle.
+- Repeated scans of the same strategy/market/timeframe/candle are deduplicated into one trade. Each persisted candidate is replayed only against candles strictly after its signal candle.
 - A continuous timeframe sequence is required. Missing bars produce GAP/PENDING evidence and are never silently skipped.
 - TP and SL touched in the same OHLC candle are AMBIGUOUS and excluded from win/loss statistics.
 - Outcomes are persisted in `autonomous_strategy_observations`, isolated by engine and source candidate.
