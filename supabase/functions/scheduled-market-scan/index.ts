@@ -120,7 +120,7 @@ Deno.serve(async (req: Request) => {
   await rest("autonomous_engine_state?engine_id=eq.DERIV",{method:"PATCH",body:JSON.stringify({settings:{...(engineState.settings||{}),deriv_market_cursor:nextCursor},status:tasksFailed?"degraded":"idle",last_completed_at:new Date().toISOString(),last_error:tasksFailed?tasksFailed+" tâches en échec":null,updated_at:new Date().toISOString()})});
   await rest("deriv_market_candles?candle_at=lt."+encodeURIComponent(new Date(Date.now()-365*86400000).toISOString()),{method:"DELETE"});
   await rest("deriv_scan_runs?started_at=lt."+encodeURIComponent(new Date(Date.now()-30*86400000).toISOString()),{method:"DELETE"});
-  return Response.json({status,scan_id:run.id,markets_resolved:resolved.length,markets_skipped:markets.length-resolved.length,history_requests_ok:good,history_requests_failed:bad,evaluations:resolved.length*25,candidates:signals.length});
+  return Response.json({status,scan_id:run.id,markets_resolved:resolved.length,markets_skipped:uniqueMarkets.length-resolved.length,history_requests_ok:good,history_requests_failed:bad,evaluations:resolved.length*25,candidates:signals.length});
  } catch(e){await rest("deriv_scan_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status:"failed",completed_at:new Date().toISOString(),metadata:{error:String(e)}})}).catch(()=>{});await rest("autonomous_engine_state?engine_id=eq.DERIV",{method:"PATCH",body:JSON.stringify({status:"degraded",last_error:String(e),updated_at:new Date().toISOString()})}).catch(()=>{});return Response.json({error:String(e)},{status:500});}
  finally{ws.close();}
 });
