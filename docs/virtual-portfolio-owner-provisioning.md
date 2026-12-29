@@ -30,7 +30,7 @@ The assignment function is executable only by `service_role` (or a database admi
 - Authenticated users may update only `initial_capital`, `currency`, and `updated_at` on their own portfolio.
 - Position rows are read-only to the owner; the server monitor and allocator write/close positions using service_role.
 - The owner mapping table has RLS and no browser grants.
-- Currency changes are blocked in the UI once any position history exists, because relabelling historical P/L without an FX conversion would be misleading.
+- Currency changes are blocked in the UI once any position history exists. With an empty history, the user must re-enter the starting capital expressed in the new currency before saving; the app never silently relabels the old amount or invents an FX conversion.
 - DERIV and QUANT 1 remain separate; the owner mapping does not merge their data.
 
 ## Verification
