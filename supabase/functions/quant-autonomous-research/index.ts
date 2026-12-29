@@ -29,45 +29,51 @@ Deno.serve(async(req:Request)=>{
   const seen=new Set<string>();
   const markets=all.filter((s:any)=>!s.is_trading_suspended&&isSynthetic(s)).map((s:any)=>({symbol:String(s.underlying_symbol||s.symbol||""),name:String(s.display_name||s.underlying_symbol_name||s.symbol||"")})).filter((m:any)=>m.symbol&&!seen.has(m.symbol)&&!!seen.add(m.symbol)).slice(0,30);
   const rows:any[]=[];let scanned=0,failed=0,historyOk=0,ticksOk=0;
-  for(const market of markets){
-   let quote:number|null=null,epoch=0;
-   try{const tick=await ask({ticks:market.symbol});quote=Number(tick.tick?.quote);epoch=Number(tick.tick?.epoch);const clock=Math.floor(Date.now()/1000);if(!finite(quote)||!Number.isSafeInteger(epoch)||epoch<=0||clock-epoch>15||epoch>clock+2)quote=null;else ticksOk++;}catch{quote=null;}
-   if(quote===null){failed+=FRAMES.length;continue;}
-   for(const frame of FRAMES){
-    try{
-     const response=await ask({ticks_history:market.symbol,end:"latest",count:260,style:"candles",granularity:frame.seconds});
-     const clock=Math.floor(Date.now()/1000);
+  const processMarket=async(market:any)=>{
+   const localRows:any[]=[];
+   try{
+    const [tick,...historyResults]=await Promise.all([
+     ask({ticks:market.symbol}),
+     ...FRAMES.map(frame=>ask({ticks_history:market.symbol,end:"latest",count:260,style:"candles",granularity:frame.seconds}))
+    ]);
+    const quote=Number(tick.tick?.quote),epoch=Number(tick.tick?.epoch),clock=Math.floor(Date.now()/1000);
+    if(!finite(quote)||!Number.isSafeInteger(epoch)||epoch<=0||clock-epoch>15||epoch>clock+2)throw new Error("Tick périmé");
+    ticksOk++;
+    for(let index=0;index<FRAMES.length;index++){
+     const frame=FRAMES[index],response=historyResults[index];
      const candles=(Array.isArray(response.candles)?response.candles:[]).map((x:any)=>({epoch:Number(x.epoch),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close)} as Candle))
       .filter((x:Candle)=>Number.isSafeInteger(x.epoch)&&x.epoch>0&&x.epoch%frame.seconds===0&&x.epoch+frame.seconds<=clock&&[x.open,x.high,x.low,x.close].every(finite)&&x.high>=Math.max(x.open,x.close,x.low)&&x.low<=Math.min(x.open,x.close,x.high));
      if(candles.length<100||clock-(candles[candles.length-1].epoch+frame.seconds)>frame.seconds*2){failed++;continue;}
-     for(let i=1;i<candles.length;i++)if(candles[i].epoch-candles[i-1].epoch!==frame.seconds)throw new Error("Historique discontinu");
+     let continuous=true;for(let i=1;i<candles.length;i++)if(candles[i].epoch-candles[i-1].epoch!==frame.seconds){continuous=false;break;}
+     if(!continuous){failed++;continue;}
      historyOk++;
      const closes=candles.map(x=>x.close),last=closes.length-1,previous=last-1;
      const e20=ema(closes,20),e50=ema(closes,50),vol=atr(candles);
-     const risk=vol*1.5;
-     if(!finite(risk)||Math.abs(quote-closes[last])>vol*.25)continue;
-     const structure=candles.slice(-21,-1),swingLow=Math.min(...structure.map(x=>x.low)),swingHigh=Math.max(...structure.map(x=>x.high));
+     if(!finite(vol)||Math.abs(quote-closes[last])>vol*.25)continue;
+     const swing=candles.slice(-21,-1),swingLow=Math.min(...swing.map(x=>x.low)),swingHigh=Math.max(...swing.map(x=>x.high));
      const candidates:Array<{strategy_key:string;direction:"BUY"|"SELL";rationale:string[]}>=[];
      if(e20[last]>e50[last]&&closes[previous]<=e20[previous]&&closes[last]>e20[last]&&candles[last].low<=e20[last])candidates.push({strategy_key:"ema20_50_pullback_v1",direction:"BUY",rationale:["EMA20 au-dessus EMA50","Pullback et clôture au-dessus EMA20"]});
      if(e20[last]<e50[last]&&closes[previous]>=e20[previous]&&closes[last]<e20[last]&&candles[last].high>=e20[last])candidates.push({strategy_key:"ema20_50_pullback_v1",direction:"SELL",rationale:["EMA20 sous EMA50","Pullback et clôture sous EMA20"]});
      const momentum=closes[last]-closes[Math.max(0,last-3)];
      if(momentum>vol*1.2)candidates.push({strategy_key:"atr_momentum_v1",direction:"BUY",rationale:["Momentum supérieur à 1,2 ATR"]});
      if(momentum< -vol*1.2)candidates.push({strategy_key:"atr_momentum_v1",direction:"SELL",rationale:["Momentum inférieur à -1,2 ATR"]});
-     const r=rsi(closes);
-     if(r<25&&closes[last]>candles[previous].high)candidates.push({strategy_key:"rsi_reversal_v1",direction:"BUY",rationale:["RSI inférieur à 25","Confirmation par clôture"]});
-     if(r>75&&closes[last]<candles[previous].low)candidates.push({strategy_key:"rsi_reversal_v1",direction:"SELL",rationale:["RSI supérieur à 75","Confirmation par clôture"]});
+     const strength=rsi(closes);
+     if(strength<25&&closes[last]>candles[previous].high)candidates.push({strategy_key:"rsi_reversal_v1",direction:"BUY",rationale:["RSI inférieur à 25","Confirmation par clôture"]});
+     if(strength>75&&closes[last]<candles[previous].low)candidates.push({strategy_key:"rsi_reversal_v1",direction:"SELL",rationale:["RSI supérieur à 75","Confirmation par clôture"]});
      for(const candidate of candidates){
-      const up=candidate.direction==="BUY";
-      const stop=up?Math.min(quote-risk,swingLow-vol*.15):Math.max(quote+risk,swingHigh+vol*.15);
-      const distance=Math.abs(quote-stop);
-      if(!finite(stop)||distance<vol*1.2||distance>vol*3)continue;
-      const target=up?quote+distance*2:quote-distance*2;
-      if(!finite(target))continue;
-      rows.push({research_run_id:run.id,engine_id:"QUANT_1",symbol:market.symbol,market_name:market.name,timeframe:frame.name,strategy_key:candidate.strategy_key,direction:candidate.direction,entry:quote,stop_loss:stop,take_profit:target,candle_at:new Date(epoch*1000).toISOString(),rationale:[...candidate.rationale,"Niveaux de recherche : SL ATR/structure, TP 2R"],status:"RESEARCH_ONLY"});
+      const up=candidate.direction==="BUY",stop=up?Math.min(quote-vol*1.5,swingLow-vol*.15):Math.max(quote+vol*1.5,swingHigh+vol*.15);
+      const distance=Math.abs(quote-stop),target=up?quote+distance*2:quote-distance*2;
+      if(!finite(stop)||distance<vol*1.2||distance>vol*3||!finite(target))continue;
+      localRows.push({research_run_id:run.id,engine_id:"QUANT_1",symbol:market.symbol,market_name:market.name,timeframe:frame.name,strategy_key:candidate.strategy_key,direction:candidate.direction,entry:quote,stop_loss:stop,take_profit:target,candle_at:new Date(epoch*1000).toISOString(),rationale:[...candidate.rationale,"Niveaux de recherche : SL ATR/structure, TP 2R"],status:"RESEARCH_ONLY"});
      }
-    }catch{failed++;}
-   }
-   scanned++;
+    }
+    return {ok:true,rows:localRows,failed:0};
+   }catch(error){return {ok:false,rows:localRows,failed:FRAMES.length,error:String(error)};}
+  };
+  for(let offset=0;offset<markets.length;offset+=5){
+   const batch=markets.slice(offset,offset+5);
+   const results=await Promise.all(batch.map(processMarket));
+   for(const result of results){scanned+=result.ok?1:0;failed+=result.failed;historyOk+=0;rows.push(...result.rows);}
   }
   let saved=0;
   for(let i=0;i<rows.length;i+=100){const result=await rest("quant1_research_candidates?on_conflict=research_run_id,symbol,timeframe,strategy_key,candle_at",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=representation"},body:JSON.stringify(rows.slice(i,i+100))});saved+=Array.isArray(result)?result.length:0;}
