@@ -1,0 +1,97 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+
+type Candidate={id:number;symbol:string;market_name:string;timeframe:string;strategy?:string;strategy_key?:string;direction:string;entry:number|string;stop_loss:number|string;take_profit:number|string;candle_at:string;created_at:string};
+type Candle={candle_at:string;open:number|string;high:number|string;low:number|string;close:number|string};
+type Strategy={id:string;engine_id:string;strategy_key:string;family:string;status:string};
+type Observation={engine_id:string;strategy_id:string;source_table:string;source_candidate_id:number;symbol:string;timeframe:string;direction:string;entry:number;stop_loss:number;take_profit:number;candidate_at:string;outcome:string;result_r:number|null;bars_to_resolution:number|null;resolved_at:string|null;data_quality:string};
+const SOURCES=[{engine:"DERIV",table:"deriv_strategy_candidates",key:"strategy"},{engine:"QUANT_1",table:"quant1_research_candidates",key:"strategy_key"}] as const;
+const norm=(s:string)=>s.toLowerCase().replace(/[^a-z0-9_]+/g,"_").slice(0,100);
+const num=(v:unknown)=>Number(v);
+function metrics(rows:Observation[],costR=0){
+ const rs=rows.filter(x=>x.outcome==="TP"||x.outcome==="SL").map(x=>(x.result_r??0)-costR);
+ if(!rs.length)return {trades:0,expectancyR:0,profitFactor:0,maxDrawdownR:0,netR:0};
+ const gains=rs.filter(x=>x>0).reduce((a,b)=>a+b,0),losses=-rs.filter(x=>x<0).reduce((a,b)=>a+b,0);
+ let equity=0,peak=0,dd=0;for(const r of rs){equity+=r;peak=Math.max(peak,equity);dd=Math.max(dd,peak-equity);}
+ return {trades:rs.length,expectancyR:equity/rs.length,profitFactor:losses===0?(gains>0?99:0):gains/losses,maxDrawdownR:dd,netR:equity};
+}
+function resolve(c:Candidate,bars:Candle[]):Observation{
+ const entry=num(c.entry),sl=num(c.stop_loss),tp=num(c.take_profit),dir=c.direction.toLowerCase();
+ const base:Observation={engine_id:"",strategy_id:"",source_table:"",source_candidate_id:c.id,symbol:c.symbol,timeframe:c.timeframe,direction:c.direction,entry,stop_loss:sl,take_profit:tp,candidate_at:c.candle_at,outcome:"PENDING",result_r:null,bars_to_resolution:null,resolved_at:null,data_quality:"PASS"};
+ const risk=Math.abs(entry-sl);const valid=Number.isFinite(entry)&&Number.isFinite(sl)&&Number.isFinite(tp)&&entry>0&&sl>0&&tp>0&&risk>0&&((dir==="long"||dir==="buy")?sl<entry&&tp>entry:sl>entry&&tp<entry);
+ if(!valid){base.outcome="INVALID";base.data_quality="INVALID";return base;}
+ const frameSeconds:Record<string,number>={M1:60,M15:900,H1:3600,H4:14400,D1:86400};
+ const interval=frameSeconds[c.timeframe];
+ const future=bars.filter(b=>Date.parse(b.candle_at)>Date.parse(c.candle_at)).sort((a,b)=>Date.parse(a.candle_at)-Date.parse(b.candle_at)).slice(0,100);
+ if(!interval||!future.length)return base;
+ if(Math.abs(Date.parse(future[0].candle_at)-(Date.parse(c.candle_at)+interval*1000))>1500){base.data_quality="GAP";return base;}
+ for(let i=0;i<future.length;i++){
+  const b=future[i],hi=num(b.high),lo=num(b.low);
+  if(i>0&&Math.abs(Date.parse(b.candle_at)-Date.parse(future[i-1].candle_at)-interval*1000)>1500){base.data_quality="GAP";return base;}
+  if(![hi,lo].every(Number.isFinite)||hi<lo){base.outcome="INVALID";base.data_quality="INVALID";return base;}
+  const long=dir==="long"||dir==="buy";
+  const hitTp=long?hi>=tp:lo<=tp,hitSl=long?lo<=sl:hi>=sl;
+  if(hitTp&&hitSl){base.outcome="AMBIGUOUS";base.bars_to_resolution=i+1;base.resolved_at=b.candle_at;return base;}
+  if(hitTp){base.outcome="TP";base.result_r=Math.abs(tp-entry)/risk;base.bars_to_resolution=i+1;base.resolved_at=b.candle_at;return base;}
+  if(hitSl){base.outcome="SL";base.result_r=-1;base.bars_to_resolution=i+1;base.resolved_at=b.candle_at;return base;}
+ }
+ if(future.length===100){base.outcome="TIMEOUT";base.bars_to_resolution=100;base.resolved_at=future[99].candle_at;}
+ return base;
+}
+Deno.serve(async(req:Request)=>{
+ if(req.method!=="POST")return Response.json({error:"POST requis"},{status:405});
+ const base=Deno.env.get("SUPABASE_URL")||"",key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
+ if(!base||!key)return Response.json({error:"Configuration absente"},{status:500});
+ const headers={apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"};
+ const auth=await fetch(base+"/rest/v1/rpc/verify_deriv_worker_secret",{method:"POST",headers,body:JSON.stringify({candidate:req.headers.get("x-worker-secret")||""})});
+ if(!auth.ok||await auth.json()!==true)return Response.json({error:"Non autorise"},{status:401});
+ const rest=async(path:string,init:RequestInit={})=>{const response=await fetch(base+"/rest/v1/"+path,{...init,headers:{...headers,...(init.headers||{})}});const body=await response.text();if(!response.ok)throw new Error("DB "+response.status+" "+body.slice(0,240));return body?JSON.parse(body):null;};
+ const summary:any[]=[];const errors:string[]=[];
+ for(const source of SOURCES){
+  try{
+   const strategies=await rest("autonomous_strategies?engine_id=eq."+source.engine+"&select=id,engine_id,strategy_key,family,status&order=discovered_at.asc") as Strategy[];
+   const strategyMap=new Map(strategies.map(s=>[s.strategy_key,s]));
+   const candidates=await rest(source.table+"?select=id,symbol,market_name,timeframe,"+source.key+",direction,entry,stop_loss,take_profit,candle_at,created_at&order=created_at.desc&limit=1000") as Candidate[];
+   const grouped=new Map<string,Candidate[]>();
+   for(const c of candidates){const keyName=norm(String((c as any)[source.key]||""));if(!strategyMap.has(keyName))continue;const k=c.symbol+"|"+c.timeframe;const list=grouped.get(k)||[];list.push(c);grouped.set(k,list);}
+   const candleMap=new Map<string,Candle[]>();let candleFailures=0;
+   for(const [k,list] of grouped){
+    const [symbol,timeframe]=k.split("|");
+    try{const rows=await rest("deriv_market_candles?select=candle_at,open,high,low,close&symbol=eq."+encodeURIComponent(symbol)+"&timeframe=eq."+encodeURIComponent(timeframe)+"&order=candle_at.desc&limit=1000") as Candle[];candleMap.set(k,rows.reverse());}
+    catch{candleFailures++;}
+   }
+   const byStrategy=new Map<string,Observation[]>();
+   const observations:Observation[]=[];
+   for(const c of candidates){
+    const sk=norm(String((c as any)[source.key]||"")),strategy=strategyMap.get(sk);if(!strategy)continue;
+    const k=c.symbol+"|"+c.timeframe,bars=candleMap.get(k);if(!bars)continue;
+    const o=resolve(c,bars);o.engine_id=source.engine;o.strategy_id=strategy.id;o.source_table=source.table;
+    observations.push(o);const list=byStrategy.get(strategy.id)||[];list.push(o);byStrategy.set(strategy.id,list);
+   }
+   for(let i=0;i<observations.length;i+=250){
+    await rest("autonomous_strategy_observations?on_conflict=engine_id,source_table,source_candidate_id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(observations.slice(i,i+250))});
+   }
+   const strategyResults=[];
+   for(const [id,items0] of byStrategy){
+    const items=items0.filter(x=>x.outcome==="TP"||x.outcome==="SL").sort((a,b)=>Date.parse(a.candidate_at)-Date.parse(b.candidate_at));
+    const n=items.length,discovery=items.slice(0,Math.floor(n*.6)),validation=items.slice(Math.floor(n*.6),Math.floor(n*.8)),holdout=items.slice(Math.floor(n*.8));
+    const folds=[items.slice(0,Math.floor(n/3)),items.slice(Math.floor(n/3),Math.floor(2*n/3)),items.slice(Math.floor(2*n/3))].map(x=>metrics(x));
+    const normal={discovery:metrics(discovery),validation:metrics(validation),holdout:metrics(holdout)};
+    const stress={cost_0_10R:metrics(holdout,.1),cost_0_20R:metrics(holdout,.2)};
+    const symbols=[...new Set(items.map(x=>x.symbol))],frames=[...new Set(items.map(x=>x.timeframe))];
+    const latest=items.reduce((v,x)=>Math.max(v,Date.parse(x.resolved_at||x.candidate_at)),0);
+    const blockers:string[]=[];
+    if(normal.discovery.trades<30)blockers.push("30 trades de découverte minimum");
+    if(normal.validation.trades<20)blockers.push("20 trades de validation minimum");
+    if(normal.holdout.trades<30)blockers.push("30 trades holdout minimum");
+    if(folds.length<3||folds.filter(f=>f.trades>=15&&f.expectancyR>0&&f.profitFactor>=1.05&&f.maxDrawdownR<=8).length<2)blockers.push("validation walk-forward insuffisante");
+    blockers.push("30 trades paper trading réels et 14 jours d'observation non encore établis");
+    const evidence={method:"chronological forward OHLC replay; signal candle excluded; first TP/SL touch wins; same-bar TP+SL is ambiguous and excluded",sample_total:n,discovery:normal.discovery,validation:normal.validation,holdout:normal.holdout,walk_forward:folds,stress,stress_cost_assumptions_r:[.1,.2],paper:{trades:0,observed_days:0,expectancyR:0,profitFactor:0,maxDrawdownR:0,netR:0,dataQualityPass:false,executionModelPass:false},tested_symbols:symbols,tested_timeframes:frames,data_as_of:latest?new Date(latest).toISOString():null,promotion_blockers:blockers,backtest_only:true,live_orders:false};
+    await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({validation_metrics:{...normal.validation,discovery:normal.discovery},holdout_metrics:normal.holdout,stress_metrics:stress,approval_evidence:evidence,updated_at:new Date().toISOString()})});
+    await rest("autonomous_research_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify([{engine_id:source.engine,strategy_id:id,event_type:"forward_validation_updated",payload:evidence}])});
+    strategyResults.push({strategy_id:id,trades:n,blockers});
+   }
+   summary.push({engine:source.engine,candidates:candidates.length,market_timeframe_groups:grouped.size,candle_failures:candleFailures,observations:observations.length,resolved:observations.filter(x=>x.outcome==="TP"||x.outcome==="SL").length,ambiguous:observations.filter(x=>x.outcome==="AMBIGUOUS").length,pending:observations.filter(x=>x.outcome==="PENDING").length,strategies:strategyResults});
+  }catch(e){errors.push(source.engine+": "+String(e).slice(0,300));}
+ }
+ return Response.json({status:errors.length?"partial":"completed",results:summary,errors,promotion_enabled:false,live_orders:false,note:"Backtests chronologiques uniquement. Les stratégies restent inactives jusqu'à validation paper indépendante de 14 jours et 30 trades."});
+});
