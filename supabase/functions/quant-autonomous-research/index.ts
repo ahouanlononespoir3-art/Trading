@@ -27,7 +27,11 @@ Deno.serve(async(req:Request)=>{
   const all=Array.isArray(catalog.active_symbols)?catalog.active_symbols:[];
   const isSynthetic=(s:any)=>{const label=String(s.display_name||s.underlying_symbol_name||"").toLowerCase();const category=String(s.market_display_name||s.market||"").toLowerCase();return /volatility|boom|crash|step index|range break|jump index|drift switch|daily reset/.test(label)||/synthetic/.test(category);};
   const seen=new Set<string>();
-  const markets=all.filter((s:any)=>!s.is_trading_suspended&&isSynthetic(s)).map((s:any)=>({symbol:String(s.underlying_symbol||s.symbol||""),name:String(s.display_name||s.underlying_symbol_name||s.symbol||"")})).filter((m:any)=>m.symbol&&!seen.has(m.symbol)&&!!seen.add(m.symbol)).slice(0,30);
+  const allMarkets=all.filter((s:any)=>!s.is_trading_suspended&&isSynthetic(s)).map((s:any)=>({symbol:String(s.underlying_symbol||s.symbol||""),name:String(s.display_name||s.underlying_symbol_name||s.symbol||"")})).filter((m:any)=>m.symbol&&!seen.has(m.symbol)&&!!seen.add(m.symbol));
+  const cursorRaw=Number(claimed[0]?.settings?.quant1_market_cursor||0);
+  const marketOffset=allMarkets.length?((Number.isSafeInteger(cursorRaw)?cursorRaw:0)%allMarkets.length):0;
+  const markets=allMarkets.length<=30?allMarkets:[...allMarkets.slice(marketOffset),...allMarkets.slice(0,marketOffset)].slice(0,30);
+  const nextCursor=allMarkets.length?(marketOffset+markets.length)%allMarkets.length:0;
   const rows:any[]=[];let scanned=0,failed=0,historyOk=0,ticksOk=0;
   const processMarket=async(market:any)=>{
    const localRows:any[]=[];
@@ -78,9 +82,9 @@ Deno.serve(async(req:Request)=>{
   let saved=0;
   for(let i=0;i<rows.length;i+=100){const result=await rest("quant1_research_candidates?on_conflict=research_run_id,symbol,timeframe,strategy_key,candle_at",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=representation"},body:JSON.stringify(rows.slice(i,i+100))});saved+=Array.isArray(result)?result.length:0;}
   const status=markets.length===0||failed>=markets.length*FRAMES.length?"failed":failed?"partial":"completed";
-  await rest("autonomous_research_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status,completed_at:new Date().toISOString(),markets_total:markets.length,markets_scanned:scanned,tasks_total:markets.length*FRAMES.length,tasks_failed:failed,candidates_generated:saved,metadata:{worker:"quant-autonomous-research",history_requests_ok:historyOk,ticks_ok:ticksOk,market_cap:30,timeframes:FRAMES.map(x=>x.name),candidate_status:"RESEARCH_ONLY",promotion_enabled:false,live_orders:false}})});
-  await rest("autonomous_engine_state?engine_id=eq.QUANT_1",{method:"PATCH",body:JSON.stringify({status:failed?"degraded":"idle",last_completed_at:new Date().toISOString(),last_error:failed?failed+" tâches en échec":null,updated_at:new Date().toISOString()})});
-  return Response.json({status,engine:"QUANT_1",markets_total:markets.length,markets_scanned:scanned,history_ok:historyOk,ticks_ok:ticksOk,candidates_saved:saved,tasks_failed:failed,candidate_status:"RESEARCH_ONLY"});
+  await rest("autonomous_research_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status,completed_at:new Date().toISOString(),markets_total:allMarkets.length,markets_scanned:scanned,tasks_total:markets.length*FRAMES.length,tasks_failed:failed,candidates_generated:saved,metadata:{worker:"quant-autonomous-research",history_requests_ok:historyOk,ticks_ok:ticksOk,market_cap:30,catalogue_total:allMarkets.length,market_offset:marketOffset,next_market_cursor:nextCursor,timeframes:FRAMES.map(x=>x.name),candidate_status:"RESEARCH_ONLY",promotion_enabled:false,live_orders:false}})});
+  await rest("autonomous_engine_state?engine_id=eq.QUANT_1",{method:"PATCH",body:JSON.stringify({status:failed?"degraded":"idle",settings:{...(claimed[0]?.settings||{}),quant1_market_cursor:nextCursor},last_completed_at:new Date().toISOString(),last_error:failed?failed+" tâches en échec":null,updated_at:new Date().toISOString()})});
+  return Response.json({status,engine:"QUANT_1",markets_total:markets.length,markets_scanned:scanned,history_ok:historyOk,ticks_ok:ticksOk,candidates_saved:saved,tasks_failed:failed,candidate_status:"RESEARCH_ONLY",catalogue_total:allMarkets.length,market_offset:marketOffset,next_market_cursor:nextCursor});
  }catch(error){
   await rest("autonomous_research_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status:"failed",completed_at:new Date().toISOString(),metadata:{error:String(error)}})}).catch(()=>{});
   await rest("autonomous_engine_state?engine_id=eq.QUANT_1",{method:"PATCH",body:JSON.stringify({status:"degraded",last_error:String(error),updated_at:new Date().toISOString()})}).catch(()=>{});
