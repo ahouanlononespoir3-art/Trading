@@ -7,6 +7,7 @@ Le worker `quant-autonomous-research` s'exécute côté serveur via Supabase Cro
 - Analyse jusqu'à 30 marchés par cycle, sur M15, H1 et H4.
 - Fait tourner un curseur persistant dans `autonomous_engine_state.settings.quant1_market_cursor` afin que les catalogues de plus de 30 marchés soient parcourus au fil des cycles.
 - Vérifie la fraîcheur du tick, la clôture des bougies, la continuité de la série et les niveaux de prix.
+- Conserve jusqu'à 30 exemples de tâches échouées (marché, timeframe et message Deriv) dans les métadonnées du cycle pour diagnostiquer les exécutions partielles.
 - Recherche des configurations EMA20/EMA50, momentum ATR et RSI.
 - Enregistre les candidats dans `quant1_research_candidates`, dans l'espace QUANT 1 exclusivement.
 
