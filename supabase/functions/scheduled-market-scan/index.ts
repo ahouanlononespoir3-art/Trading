@@ -1,3 +1,5 @@
+import { normalizeCandleSeries } from "../../../src/lib/engine/candle-series.ts";
+
 Deno.serve(async (req: Request) => {
  if (req.method !== "POST") return Response.json({error:"POST requis"},{status:405});
  const supplied=req.headers.get("x-worker-secret")||"";
@@ -31,7 +33,7 @@ Deno.serve(async (req: Request) => {
   const nextCursor=uniqueMarkets.length?(marketOffset+resolved.length)%uniqueMarkets.length:0;
   await rest("deriv_scan_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({markets_total:uniqueMarkets.length,metadata:{market_catalogue_total:uniqueMarkets.length,market_offset:marketOffset,market_limit:marketLimit,next_market_cursor:nextCursor,dynamic_catalogue:true}})});
   const ticks=new Map<string,any>();let tickOk=0,tickBad=0;const tickMissing=new Set<string>();
-  const candles:any[]=[],signals:any[]=[];let good=0,bad=0;const historyFailed=new Set<string>(),historyShort=new Set<string>(),historyInvalid=new Set<string>(),historyBoundaryRows=new Set<string>(),tickStaleFrames=new Set<string>();const histories=new Map<string,any[]>();
+  const candles:any[]=[],signals:any[]=[];let good=0,bad=0,candleGapFrames=0,candleGapIntervals=0;const historyFailed=new Set<string>(),historyShort=new Set<string>(),historyInvalid=new Set<string>(),historyBoundaryRows=new Set<string>(),tickStaleFrames=new Set<string>();const histories=new Map<string,any[]>();
   const ema=(v:number[],p:number)=>{const o=Array(v.length).fill(NaN);if(v.length<p)return o;let x=v.slice(0,p).reduce((a,b)=>a+b,0)/p;o[p-1]=x;for(let i=p;i<v.length;i++)x=o[i]=v[i]*2/(p+1)+x*(1-2/(p+1));return o;};
   const rsi=(v:number[])=>{const o=Array(v.length).fill(NaN);if(v.length<15)return o;let g=0,l=0;for(let i=1;i<=14;i++){const d=v[i]-v[i-1];g+=Math.max(0,d);l+=Math.max(0,-d);}let ag=g/14,al=l/14;o[14]=al===0?(ag===0?50:100):100-100/(1+ag/al);for(let i=15;i<v.length;i++){const d=v[i]-v[i-1];ag=(ag*13+Math.max(0,d))/14;al=(al*13+Math.max(0,-d))/14;o[i]=al===0?(ag===0?50:100):100-100/(1+ag/al);}return o;};
   const atr=(c:any[])=>{const tr=c.map((x:any,i:number)=>i?Math.max(x.high-x.low,Math.abs(x.high-c[i-1].close),Math.abs(x.low-c[i-1].close)):x.high-x.low);const o=Array(c.length).fill(NaN);if(c.length<14)return o;let a=tr.slice(0,14).reduce((x:number,y:number)=>x+y,0)/14;o[13]=a;for(let i=14;i<c.length;i++)o[i]=a=(a*13+tr[i])/14;return o;};
@@ -44,23 +46,11 @@ Deno.serve(async (req: Request) => {
      const raw=Array.isArray(d.candles)?d.candles:[];
      const mapped=raw.map((x:any)=>({epoch:Number(x.epoch),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close)}));
      // Validate only fully closed candles: a still-forming candle is intentionally excluded from analysis.
-     const closedRows=mapped.filter((x:any)=>Number.isFinite(x.epoch)&&x.epoch+seconds<=receivedAt+1);
-     const isValidCandle=(x:any)=>Number.isSafeInteger(x.epoch)&&x.epoch>0&&x.epoch%seconds===0&&[x.open,x.high,x.low,x.close].every(Number.isFinite)&&x.open>0&&x.close>0&&x.low>0&&x.high>=Math.max(x.open,x.close,x.low)&&x.low<=Math.min(x.open,x.close,x.high);
-     const invalidClosedRows=closedRows.filter((x:any)=>!isValidCandle(x));
-     const c=closedRows.filter(isValidCandle);
-     let seriesValid=c.length>=100;
-     if(c.length>0){
-      const firstValidEpoch=c[0].epoch,lastValidEpoch=c[c.length-1].epoch;
-      const invalidInsideSeries=invalidClosedRows.some((x:any)=>!Number.isSafeInteger(x.epoch)||(x.epoch>=firstValidEpoch&&x.epoch<=lastValidEpoch));
-      if(invalidInsideSeries)seriesValid=false;
-      else if(invalidClosedRows.length)historyBoundaryRows.add(m.symbol+":"+tf);
-      if(receivedAt-(lastValidEpoch+seconds)>seconds*2)seriesValid=false;
-     }
-     for(let i=1;i<c.length;i++){
-      if(c[i].epoch<=c[i-1].epoch||c[i].epoch-c[i-1].epoch!==seconds){seriesValid=false;break;}
-     }
-     if(c.length<100)historyShort.add(m.symbol+":"+tf);
-     else if(!seriesValid)historyInvalid.add(m.symbol+":"+tf);
+     const normalized=normalizeCandleSeries(mapped,seconds,receivedAt,100,2);
+     const c=normalized.candles;
+     if(normalized.valid){if(normalized.gapCount){candleGapFrames++;candleGapIntervals+=normalized.gapCount;}}
+     else if(normalized.reason==="insufficient")historyShort.add(m.symbol+":"+tf);
+     else historyInvalid.add(m.symbol+":"+tf);
      histories.set(m.symbol+":"+tf,c);
      for(const x of c)candles.push({symbol:m.symbol,timeframe:tf,candle_at:new Date(x.epoch*1000).toISOString(),open:x.open,high:x.high,low:x.low,close:x.close});
      good++;
@@ -116,7 +106,7 @@ Deno.serve(async (req: Request) => {
   const tickUnusable=new Set(resolved.filter(m=>tickMissing.has(m.symbol)||!ticks.get(m.symbol)).map(m=>m.symbol));
   const tasksTotal=resolved.length*25,tasksFailed=resolved.reduce((total,m)=>total+frames.filter(([tf])=>tickUnusable.has(m.symbol)||tickStaleFrames.has(m.symbol+":"+tf)||historyFailed.has(m.symbol+":"+tf)||historyShort.has(m.symbol+":"+tf)||historyInvalid.has(m.symbol+":"+tf)).length*5,0);
   const status=resolved.length===0||tasksFailed>=tasksTotal?"failed":tasksFailed?"partial":"completed";
-  await rest("deriv_scan_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status,completed_at:new Date().toISOString(),markets_scanned:resolved.length,tasks_total:tasksTotal,tasks_failed:tasksFailed,candidates_saved:signals.length,metadata:{markets_resolved:resolved.length,markets_skipped:uniqueMarkets.length-resolved.length,history_requests_ok:good,history_requests_failed:bad,tick_requests_ok:tickOk,tick_requests_failed:tickBad,tick_unusable:tickUnusable.size,tick_stale_timeframes:tickStaleFrames.size,history_series_insufficient:historyShort.size,history_series_invalid:historyInvalid.size,history_series_boundary_rows_ignored:historyBoundaryRows.size,history_series_boundary_rows_ignored_by_timeframe:Object.fromEntries(frames.map(([tf])=>[tf,resolved.filter(m=>historyBoundaryRows.has(m.symbol+":"+tf)).length])),history_series_insufficient_by_timeframe:Object.fromEntries(frames.map(([tf])=>[tf,resolved.filter(m=>historyShort.has(m.symbol+":"+tf)).length])),history_series_invalid_by_timeframe:Object.fromEntries(frames.map(([tf])=>[tf,resolved.filter(m=>historyInvalid.has(m.symbol+":"+tf)).length])),tick_stale_by_timeframe:Object.fromEntries(frames.map(([tf])=>[tf,resolved.filter(m=>tickStaleFrames.has(m.symbol+":"+tf)).length])),history_candles_requested:{M1:5000,M15:3000,H1:1000,H4:300,D1:1000},history_retention_days:365,timeframes:frames.map(x=>x[0]),strategies:5,candidate_only:true,dynamic_catalogue:true,market_catalogue_total:uniqueMarkets.length,market_offset:marketOffset,next_market_cursor:nextCursor}})});
+  await rest("deriv_scan_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status,completed_at:new Date().toISOString(),markets_scanned:resolved.length,tasks_total:tasksTotal,tasks_failed:tasksFailed,candidates_saved:signals.length,metadata:{markets_resolved:resolved.length,markets_skipped:uniqueMarkets.length-resolved.length,history_requests_ok:good,history_requests_failed:bad,tick_requests_ok:tickOk,tick_requests_failed:tickBad,tick_unusable:tickUnusable.size,tick_stale_timeframes:tickStaleFrames.size,history_series_insufficient:historyShort.size,history_series_invalid:historyInvalid.size,history_series_boundary_rows_ignored:historyBoundaryRows.size,candle_gap_frames:candleGapFrames,candle_gap_intervals:candleGapIntervals,session_gaps_are_nonfatal:true,history_series_boundary_rows_ignored_by_timeframe:Object.fromEntries(frames.map(([tf])=>[tf,resolved.filter(m=>historyBoundaryRows.has(m.symbol+":"+tf)).length])),history_series_insufficient_by_timeframe:Object.fromEntries(frames.map(([tf])=>[tf,resolved.filter(m=>historyShort.has(m.symbol+":"+tf)).length])),history_series_invalid_by_timeframe:Object.fromEntries(frames.map(([tf])=>[tf,resolved.filter(m=>historyInvalid.has(m.symbol+":"+tf)).length])),tick_stale_by_timeframe:Object.fromEntries(frames.map(([tf])=>[tf,resolved.filter(m=>tickStaleFrames.has(m.symbol+":"+tf)).length])),history_candles_requested:{M1:5000,M15:3000,H1:1000,H4:300,D1:1000},history_retention_days:365,timeframes:frames.map(x=>x[0]),strategies:5,candidate_only:true,dynamic_catalogue:true,market_catalogue_total:uniqueMarkets.length,market_offset:marketOffset,next_market_cursor:nextCursor}})});
   await rest("autonomous_engine_state?engine_id=eq.DERIV",{method:"PATCH",body:JSON.stringify({settings:{...(engineState.settings||{}),deriv_market_cursor:nextCursor},status:tasksFailed?"degraded":"idle",last_completed_at:new Date().toISOString(),last_error:tasksFailed?tasksFailed+" tâches en échec":null,updated_at:new Date().toISOString()})});
   await rest("deriv_market_candles?candle_at=lt."+encodeURIComponent(new Date(Date.now()-365*86400000).toISOString()),{method:"DELETE"});
   await rest("deriv_scan_runs?started_at=lt."+encodeURIComponent(new Date(Date.now()-30*86400000).toISOString()),{method:"DELETE"});
