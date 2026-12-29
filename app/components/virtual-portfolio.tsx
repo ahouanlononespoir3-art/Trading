@@ -1,0 +1,184 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import "./virtual-portfolio.css";
+
+type EngineId = "DERIV" | "QUANT_1";
+type Currency = "XOF" | "EUR" | "USD";
+type AuthSession = { access_token:string; refresh_token:string; expires_at:number; email:string };
+type Portfolio = { engine_id:EngineId; initial_capital:string|number; currency:Currency; realized_pnl:string|number; updated_at:string };
+type Position = { id:string; signal_id:string; symbol:string; side:"BUY"|"SELL"; entry:string|number; stop_loss:string|number; take_profit:string|number; current_price:string|number; quantity:string|number; risk_budget:string|number; risk_percent:string|number; floating_pnl:string|number; realized_pnl:string|number|null; status:"OPEN"|"CLOSED_TP"|"CLOSED_SL"|"CLOSED_OTHER"; opened_at:string; closed_at:string|null; close_price:string|number|null; close_reason:string|null; risk_metadata:Record<string,unknown> };
+type Props = { engineId:EngineId; view:"active"|"history" };
+
+const STORAGE_KEY="di_virtual_portfolio_auth_v1";
+const fmt=(value:number,currency:Currency)=>new Intl.NumberFormat("fr-FR",{style:"currency",currency,maximumFractionDigits:currency==="XOF"?0:2}).format(Number.isFinite(value)?value:0);
+const n=(value:string|number|null|undefined)=>value===null||value===undefined?0:Number(value);
+const statusLabel=(status:Position["status"])=>status==="CLOSED_TP"?"TAKE PROFIT":status==="CLOSED_SL"?"STOP LOSS":"CLÔTURÉ";
+
+export default function VirtualPortfolio({engineId,view}:Props){
+  const [session,setSession]=useState<AuthSession|null>(null);
+  const [authReady,setAuthReady]=useState(false);
+  const [email,setEmail]=useState("");
+  const [otp,setOtp]=useState("");
+  const [otpSent,setOtpSent]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState("");
+  const [portfolio,setPortfolio]=useState<Portfolio|null>(null);
+  const [positions,setPositions]=useState<Position[]>([]);
+  const [loading,setLoading]=useState(false);
+  const [capitalDraft,setCapitalDraft]=useState("");
+  const [capitalBusy,setCapitalBusy]=useState(false);
+  const [currencyBusy,setCurrencyBusy]=useState(false);
+  const [lastRefresh,setLastRefresh]=useState<string|null>(null);
+
+  const baseUrl=process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const publishableKey=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+
+  const saveSession=useCallback((next:AuthSession|null)=>{
+    setSession(next);
+    if(typeof window!=="undefined"){
+      if(next)window.sessionStorage.setItem(STORAGE_KEY,JSON.stringify(next));
+      else window.sessionStorage.removeItem(STORAGE_KEY);
+    }
+  },[]);
+
+  const refreshToken=useCallback(async(current:AuthSession)=>{
+    if(!baseUrl||!publishableKey)throw new Error("Configuration Supabase absente.");
+    const response=await fetch(baseUrl+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{apikey:publishableKey,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:current.refresh_token}),cache:"no-store"});
+    const body=await response.json();
+    if(!response.ok)throw new Error(body.msg||body.message||"Session expirée. Reconnecte-toi.");
+    const next:AuthSession={access_token:body.access_token,refresh_token:body.refresh_token,expires_at:Math.floor(Date.now()/1000)+(body.expires_in||3600),email:body.user?.email||current.email};
+    saveSession(next);
+    return next;
+  },[baseUrl,publishableKey,saveSession]);
+
+  useEffect(()=>{
+    try{
+      const raw=window.sessionStorage.getItem(STORAGE_KEY);
+      if(raw){const parsed=JSON.parse(raw) as AuthSession;if(parsed.access_token&&parsed.refresh_token&&parsed.expires_at)saveSession(parsed);}
+    }catch{window.sessionStorage.removeItem(STORAGE_KEY);}
+    setAuthReady(true);
+  },[saveSession]);
+
+  useEffect(()=>{
+    if(!session)return;
+    const delay=Math.max(1000,(session.expires_at-Math.floor(Date.now()/1000)-60)*1000);
+    const timer=window.setTimeout(()=>{void refreshToken(session).catch(()=>{saveSession(null);setNotice("Session expirée. Reconnecte-toi pour accéder au portefeuille.");});},delay);
+    return()=>window.clearTimeout(timer);
+  },[session,refreshToken,saveSession]);
+
+  const requestOtp=async()=>{
+    if(!baseUrl||!publishableKey){setNotice("Configuration Supabase publique manquante sur le déploiement.");return;}
+    const normalized=email.trim().toLowerCase();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)){setNotice("Saisis une adresse e-mail valide.");return;}
+    setBusy(true);setNotice("");
+    try{
+      const response=await fetch(baseUrl+"/auth/v1/otp",{method:"POST",headers:{apikey:publishableKey,"Content-Type":"application/json"},body:JSON.stringify({email:normalized,create_user:false}),cache:"no-store"});
+      const body=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(body.msg||body.message||"Connexion impossible. Le compte doit être préalablement invité.");
+      setEmail(normalized);setOtpSent(true);setNotice("Code envoyé si cette adresse possède déjà un compte autorisé. Vérifie ta boîte e-mail.");
+    }catch(error){setNotice(error instanceof Error?error.message:"Erreur d'authentification");}
+    finally{setBusy(false);}
+  };
+
+  const verifyOtp=async()=>{
+    if(!baseUrl||!publishableKey)return;
+    const token=otp.replace(/\s/g,"");
+    if(!/^\d{6}$/.test(token)){setNotice("Saisis le code à 6 chiffres reçu par e-mail.");return;}
+    setBusy(true);setNotice("");
+    try{
+      const response=await fetch(baseUrl+"/auth/v1/verify",{method:"POST",headers:{apikey:publishableKey,"Content-Type":"application/json"},body:JSON.stringify({email:email.trim().toLowerCase(),token,type:"email"}),cache:"no-store"});
+      const body=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(body.msg||body.message||"Code invalide ou expiré.");
+      if(!body.access_token||!body.refresh_token)throw new Error("La réponse Auth ne contient pas de session valide.");
+      saveSession({access_token:body.access_token,refresh_token:body.refresh_token,expires_at:Math.floor(Date.now()/1000)+(body.expires_in||3600),email:body.user?.email||email.trim().toLowerCase()});
+      setNotice("Connexion réussie.");setOtp("");setOtpSent(false);
+    }catch(error){setNotice(error instanceof Error?error.message:"Erreur de vérification");}
+    finally{setBusy(false);}
+  };
+
+  const signOut=async()=>{
+    if(session&&baseUrl&&publishableKey){try{await fetch(baseUrl+"/auth/v1/logout",{method:"POST",headers:{apikey:publishableKey,Authorization:"Bearer "+session.access_token},cache:"no-store"});}catch{}}
+    saveSession(null);setPortfolio(null);setPositions([]);setNotice("Session fermée.");
+  };
+
+  const loadPortfolio=useCallback(async()=>{
+    if(!session||!baseUrl||!publishableKey)return;
+    setLoading(true);
+    try{
+      const headers={apikey:publishableKey,Authorization:"Bearer "+session.access_token};
+      const query="?select=engine_id,initial_capital,currency,realized_pnl,updated_at&engine_id=eq."+engineId;
+      const [portfolioResponse,positionsResponse]=await Promise.all([
+        fetch(baseUrl+"/rest/v1/virtual_portfolios"+query,{headers,cache:"no-store"}),
+        fetch(baseUrl+"/rest/v1/virtual_positions?select=*&engine_id=eq."+engineId+"&order=opened_at.desc",{headers,cache:"no-store",headers:{"apikey":publishableKey,Authorization:"Bearer "+session.access_token,Prefer:"count=exact","Range":"0-4999"}})
+      ]);
+      if(portfolioResponse.status===401||positionsResponse.status===401)throw new Error("Session expirée. Reconnecte-toi.");
+      if(!portfolioResponse.ok||!positionsResponse.ok)throw new Error("Lecture du portefeuille refusée ("+portfolioResponse.status+"/"+positionsResponse.status+").");
+      const [p,items]=await Promise.all([portfolioResponse.json(),positionsResponse.json()]);
+      setPortfolio(Array.isArray(p)?p[0]||null:null);setPositions(Array.isArray(items)?items:[]);setLastRefresh(new Date().toLocaleTimeString("fr-FR"));
+      if(Array.isArray(p)&&p[0])setCapitalDraft(String(p[0].initial_capital));
+    }catch(error){if(error instanceof Error&&error.message.includes("Session expirée")){saveSession(null);setNotice(error.message);}else setNotice(error instanceof Error?error.message:"Erreur de lecture.");}
+    finally{setLoading(false);}
+  },[session,baseUrl,publishableKey,engineId,saveSession]);
+
+  useEffect(()=>{if(!session)return;void loadPortfolio();const timer=window.setInterval(()=>void loadPortfolio(),20000);return()=>window.clearInterval(timer);},[session,loadPortfolio]);
+
+  const saveCapital=async()=>{
+    if(!portfolio||!session||!baseUrl||!publishableKey)return;
+    const value=Number(capitalDraft);
+    if(!Number.isFinite(value)||value<=0){setNotice("Le capital initial doit être un nombre positif.");return;}
+    setCapitalBusy(true);setNotice("");
+    try{
+      const response=await fetch(baseUrl+"/rest/v1/virtual_portfolios?engine_id=eq."+engineId,{method:"PATCH",headers:{apikey:publishableKey,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({initial_capital:value,updated_at:new Date().toISOString()}),cache:"no-store"});
+      const rows=await response.json().catch(()=>[]);
+      if(!response.ok)throw new Error("Modification du capital refusée ("+response.status+").");
+      if(Array.isArray(rows)&&rows[0])setPortfolio(rows[0]);
+      setNotice("Capital initial enregistré.");
+    }catch(error){setNotice(error instanceof Error?error.message:"Erreur de sauvegarde");}
+    finally{setCapitalBusy(false);}
+  };
+
+  const changeCurrency=async(next:Currency)=>{
+    if(!portfolio||!session||!baseUrl||!publishableKey||next===portfolio.currency)return;
+    if(positions.length){setNotice("Devise verrouillée : une conversion réelle de l'historique et des positions est nécessaire pour ne pas fausser les résultats.");return;}
+    setCurrencyBusy(true);setNotice("");
+    try{
+      const response=await fetch(baseUrl+"/rest/v1/virtual_portfolios?engine_id=eq."+engineId,{method:"PATCH",headers:{apikey:publishableKey,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({currency:next,updated_at:new Date().toISOString()}),cache:"no-store"});
+      const rows=await response.json().catch(()=>[]);
+      if(!response.ok)throw new Error("Changement de devise refusé ("+response.status+").");
+      if(Array.isArray(rows)&&rows[0])setPortfolio(rows[0]);
+      setNotice("Devise modifiée. Aucun historique n'a été converti ou renommé.");
+    }catch(error){setNotice(error instanceof Error?error.message:"Erreur de devise");}
+    finally{setCurrencyBusy(false);}
+  };
+
+  const openPositions=useMemo(()=>positions.filter(p=>p.status==="OPEN"),[positions]);
+  const closedPositions=useMemo(()=>positions.filter(p=>p.status!=="OPEN"),[positions]);
+  const floating=openPositions.reduce((sum,p)=>sum+n(p.floating_pnl),0);
+  const realized=n(portfolio?.realized_pnl);
+  const equity=n(portfolio?.initial_capital)+realized+floating;
+
+  if(!authReady)return <div className="vp-card"><span className="vp-muted">Initialisation du coffre virtuel…</span></div>;
+
+  return <section className="vp-card" aria-label={"Portefeuille virtuel "+engineId}>
+    <div className="vp-heading"><div><span className="vp-kicker">{engineId==="DERIV"?"DERIV INTELLIGENCE":"QUANT 1"} · CAPITAL SIMULÉ</span><h3>PORTFEUILLE VIRTUEL</h3><p>Positions issues exclusivement des signaux confirmés. Aucun ordre réel.</p></div><span className="vp-tag">PAPER ONLY</span></div>
+    {!session?<div className="vp-auth">
+      <div><b>Accès privé au portefeuille</b><p>Connexion par code e-mail. Seul le compte propriétaire préalablement autorisé peut consulter ou modifier ces données. Aucun compte public n'est créé.</p></div>
+      <label>E-mail du compte autorisé<input type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="adresse@exemple.com" disabled={otpSent}/></label>
+      {otpSent&&<label>Code de connexion à 6 chiffres<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="000000"/></label>}
+      <div className="vp-actions">{!otpSent?<button onClick={requestOtp} disabled={busy}>{busy?"ENVOI…":"ENVOYER LE CODE"}</button>:<><button onClick={verifyOtp} disabled={busy||otp.length!==6}>{busy?"VÉRIFICATION…":"VÉRIFIER ET OUVRIR"}</button><button className="vp-quiet" onClick={()=>{setOtpSent(false);setOtp("");}}>Changer d'adresse</button></>}</div>
+    </div>:!portfolio?<div className="vp-locked"><b>Compte connecté · {session.email}</b><p>Ce compte n'est pas encore associé au portefeuille {engineId}. L'accès reste fermé tant que le propriétaire n'a pas été attribué côté administration.</p><button className="vp-quiet" onClick={signOut}>SE DÉCONNECTER</button></div>:<>
+      <div className="vp-account"><span>{session.email}</span><button className="vp-quiet" onClick={signOut}>DÉCONNEXION</button></div>
+      <div className="vp-metrics">
+        <div className="vp-capital"><small>CAPITAL INITIAL</small><div className="vp-edit"><input type="number" min="1" step="any" value={capitalDraft} onChange={e=>setCapitalDraft(e.target.value)}/><button onClick={saveCapital} disabled={capitalBusy||Number(capitalDraft)===n(portfolio.initial_capital)}>{capitalBusy?"…":"ENREGISTRER"}</button></div></div>
+        <div><small>RÉSULTAT RÉALISÉ</small><b className={realized>=0?"vp-positive":"vp-negative"}>{fmt(realized,portfolio.currency)}</b></div>
+        <div><small>POSITIONS OUVERTES</small><b>{openPositions.length}</b></div>
+        <div><small>RÉSULTAT LATENT</small><b className={floating>=0?"vp-positive":"vp-negative"}>{fmt(floating,portfolio.currency)}</b></div>
+        <div><small>ÉQUITÉ VIRTUELLE</small><b>{fmt(equity,portfolio.currency)}</b></div>
+      </div>
+      <div className="vp-settings"><label>DEVISE DU PORTEFEUILLE<select value={portfolio.currency} onChange={e=>void changeCurrency(e.target.value as Currency)} disabled={currencyBusy||positions.length>0}>{(["XOF","EUR","USD"] as Currency[]).map(c=><option key={c} value={c}>{c}</option>)}</select></label><span>{positions.length?"Devise verrouillée tant qu'une position ou un historique existe.":"Sans historique : changement de devise sans conversion nécessaire."}</span><small>Actualisé {lastRefresh||"—"} · {loading?"Synchronisation…":"Synchronisation automatique 20 s"}</small></div>
+      {view==="active"?<div className="vp-list"><div className="vp-subhead"><b>POSITIONS ACTIVES</b><span>{openPositions.length}</span></div>{openPositions.length?openPositions.map(p=><div className="vp-position" key={p.id}><div><b>{p.symbol} · {p.side==="BUY"?"ACHAT":"VENTE"}</b><small>Ouverte {new Date(p.opened_at).toLocaleString("fr-FR")} · Taille gérée par le moteur de risque</small></div><div><span>Entrée {n(p.entry).toLocaleString("fr-FR")} · Cours {n(p.current_price).toLocaleString("fr-FR")}</span><span>SL {n(p.stop_loss).toLocaleString("fr-FR")} · TP {n(p.take_profit).toLocaleString("fr-FR")}</span></div><strong className={n(p.floating_pnl)>=0?"vp-positive":"vp-negative"}>{fmt(n(p.floating_pnl),portfolio.currency)}</strong></div>):<div className="vp-empty">Aucune position ouverte. Les signaux confirmés seront ajoutés automatiquement par le moteur.</div>}</div>:<div className="vp-list"><div className="vp-subhead"><b>HISTORIQUE DES POSITIONS CLÔTURÉES</b><span>{closedPositions.length}</span></div>{closedPositions.length?closedPositions.map(p=><div className="vp-position" key={p.id}><div><b>{p.symbol} · {p.side==="BUY"?"ACHAT":"VENTE"}</b><small>{statusLabel(p.status)} · {p.closed_at?new Date(p.closed_at).toLocaleString("fr-FR"):"—"}</small></div><div><span>Entrée {n(p.entry).toLocaleString("fr-FR")} · Sortie {n(p.close_price).toLocaleString("fr-FR")}</span><span>SL {n(p.stop_loss).toLocaleString("fr-FR")} · TP {n(p.take_profit).toLocaleString("fr-FR")}</span></div><strong className={n(p.realized_pnl)>=0?"vp-positive":"vp-negative"}>{fmt(n(p.realized_pnl),portfolio.currency)}</strong></div>):<div className="vp-empty">Aucune position clôturée dans cet historique.</div>}</div>}
+    </>}
+    {notice&&<p className="vp-notice" role="status">{notice}</p>}
+  </section>;
+}
