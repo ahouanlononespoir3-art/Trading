@@ -6,12 +6,13 @@ select cron.schedule(
   '*/30 * * * *',
   $$
   select net.http_post(
-    url := (select decrypted_secret from vault.decrypted_secrets where name = 'project_url') || '/functions/v1/autonomous-strategy-discovery',
+    url := (select decrypted_secret from vault.decrypted_secrets where name = 'deriv_worker_project_url') || '/functions/v1/autonomous-strategy-discovery',
     headers := jsonb_build_object(
       'Content-Type','application/json',
       'x-worker-secret',(select decrypted_secret from vault.decrypted_secrets where name = 'deriv_worker_secret')
     ),
-    body := '{}'::jsonb
+    body := '{}'::jsonb,
+    timeout_milliseconds := 60000
   );
   $$
 );
