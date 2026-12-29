@@ -55,8 +55,9 @@ export function createVirtualPortfolio(engineId: EngineId, initialCapital: numbe
 }
 export function changePortfolioCurrency(portfolio: VirtualPortfolio, currency: PortfolioCurrency): VirtualPortfolio {
   if (!validCurrency(currency)) throw new Error("Devise non autorisée.");
-  // Amounts are denomination-specific. A real FX rate is required before converting balances.
-  return { ...portfolio, currency };
+  // Never relabel balances or positions: a verified FX conversion is required.
+  if (currency === portfolio.currency) return portfolio;
+  throw new Error("Conversion FX vérifiée requise avant tout changement de devise.");
 }
 export function addConfirmedSignal(portfolio: VirtualPortfolio, input: {
   engineId: EngineId; signalId: string; symbol: string; side: PositionSide;
