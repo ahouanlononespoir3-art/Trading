@@ -27,8 +27,8 @@ export default function VirtualPortfolio({engineId,view}:Props){
   const [positions,setPositions]=useState<Position[]>([]);
   const [loading,setLoading]=useState(false);
   const [capitalDraft,setCapitalDraft]=useState("");
+  const [currencyDraft,setCurrencyDraft]=useState<Currency>("USD");
   const [capitalBusy,setCapitalBusy]=useState(false);
-  const [currencyBusy,setCurrencyBusy]=useState(false);
   const [lastRefresh,setLastRefresh]=useState<string|null>(null);
 
   const baseUrl=process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -132,7 +132,7 @@ export default function VirtualPortfolio({engineId,view}:Props){
       if(!portfolioResponse.ok||!positionsResponse.ok)throw new Error("Lecture du portefeuille refusée ("+portfolioResponse.status+"/"+positionsResponse.status+").");
       const [p,items]=await Promise.all([portfolioResponse.json(),positionsResponse.json()]);
       setPortfolio(Array.isArray(p)?p[0]||null:null);setPositions(Array.isArray(items)?items:[]);setLastRefresh(new Date().toLocaleTimeString("fr-FR"));
-      if(Array.isArray(p)&&p[0])setCapitalDraft(String(p[0].initial_capital));
+      if(Array.isArray(p)&&p[0]){setCapitalDraft(String(p[0].initial_capital));setCurrencyDraft(p[0].currency); }
     }catch(error){if(error instanceof Error&&error.message.includes("Session expirée")){saveSession(null);setNotice(error.message);}else setNotice(error instanceof Error?error.message:"Erreur de lecture.");}
     finally{setLoading(false);}
   },[session,baseUrl,publishableKey,engineId,saveSession]);
@@ -143,29 +143,17 @@ export default function VirtualPortfolio({engineId,view}:Props){
     if(!portfolio||!session||!baseUrl||!publishableKey)return;
     const value=Number(capitalDraft);
     if(!Number.isFinite(value)||value<=0){setNotice("Le capital initial doit être un nombre positif.");return;}
+    if(currencyDraft!==portfolio.currency&&positions.length){setNotice("Devise verrouillée : une conversion de l’historique et des positions est nécessaire.");return;}
+    if(currencyDraft!==portfolio.currency&&!capitalDraft.trim()){setNotice("Saisis le capital initial exprimé dans la nouvelle devise avant de valider.");return;}
     setCapitalBusy(true);setNotice("");
     try{
-      const response=await fetch(baseUrl+"/rest/v1/virtual_portfolios?engine_id=eq."+engineId,{method:"PATCH",headers:{apikey:publishableKey,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({initial_capital:value,updated_at:new Date().toISOString()}),cache:"no-store"});
+      const response=await fetch(baseUrl+"/rest/v1/virtual_portfolios?engine_id=eq."+engineId,{method:"PATCH",headers:{apikey:publishableKey,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({initial_capital:value,currency:currencyDraft,updated_at:new Date().toISOString()}),cache:"no-store"});
       const rows=await response.json().catch(()=>[]);
       if(!response.ok)throw new Error("Modification du capital refusée ("+response.status+").");
-      if(Array.isArray(rows)&&rows[0])setPortfolio(rows[0]);
-      setNotice("Capital initial enregistré.");
+      if(Array.isArray(rows)&&rows[0]){setPortfolio(rows[0]);setCurrencyDraft(rows[0].currency);setCapitalDraft(String(rows[0].initial_capital));}
+      setNotice("Capital initial et devise enregistrés.");
     }catch(error){setNotice(error instanceof Error?error.message:"Erreur de sauvegarde");}
     finally{setCapitalBusy(false);}
-  };
-
-  const changeCurrency=async(next:Currency)=>{
-    if(!portfolio||!session||!baseUrl||!publishableKey||next===portfolio.currency)return;
-    if(positions.length){setNotice("Devise verrouillée : une conversion réelle de l'historique et des positions est nécessaire pour ne pas fausser les résultats.");return;}
-    setCurrencyBusy(true);setNotice("");
-    try{
-      const response=await fetch(baseUrl+"/rest/v1/virtual_portfolios?engine_id=eq."+engineId,{method:"PATCH",headers:{apikey:publishableKey,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({currency:next,updated_at:new Date().toISOString()}),cache:"no-store"});
-      const rows=await response.json().catch(()=>[]);
-      if(!response.ok)throw new Error("Changement de devise refusé ("+response.status+").");
-      if(Array.isArray(rows)&&rows[0])setPortfolio(rows[0]);
-      setNotice("Devise modifiée. Aucun historique n'a été converti ou renommé.");
-    }catch(error){setNotice(error instanceof Error?error.message:"Erreur de devise");}
-    finally{setCurrencyBusy(false);}
   };
 
   const openPositions=useMemo(()=>positions.filter(p=>p.status==="OPEN"),[positions]);
@@ -177,7 +165,7 @@ export default function VirtualPortfolio({engineId,view}:Props){
   if(!authReady)return <div className="vp-card"><span className="vp-muted">Initialisation du coffre virtuel…</span></div>;
 
   return <section className="vp-card" aria-label={"Portefeuille virtuel "+engineId}>
-    <div className="vp-heading"><div><span className="vp-kicker">{engineId==="DERIV"?"DERIV INTELLIGENCE":"QUANT 1"} · CAPITAL SIMULÉ</span><h3>PORTFEUILLE VIRTUEL</h3><p>Positions issues exclusivement des signaux confirmés. Aucun ordre réel.</p></div><span className="vp-tag">PAPER ONLY</span></div>
+    <div className="vp-heading"><div><span className="vp-kicker">{engineId==="DERIV"?"DERIV INTELLIGENCE":"QUANT 1"} · CAPITAL SIMULÉ</span><h3>PORTFEUILLE VIRTUEL</h3><p>Positions issues exclusivement des signaux confirmés. Aucun ordre réel.</p><p>Unités virtuelles normalisées (point_value = 1), sans réplication des contrats ni des frais réels Deriv.</p></div><span className="vp-tag">PAPER ONLY</span></div>
     {!session?<div className="vp-auth">
       <div><b>Accès privé au portefeuille</b><p>Connexion par code e-mail. Seul le compte propriétaire préalablement autorisé peut consulter ou modifier ces données. Aucun compte public n'est créé.</p></div>
       <label>E-mail du compte autorisé<input type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="adresse@exemple.com" disabled={otpSent}/></label>
@@ -186,13 +174,13 @@ export default function VirtualPortfolio({engineId,view}:Props){
     </div>:!portfolio?<div className="vp-locked"><b>Compte connecté · {session.email}</b><p>Ce compte n'est pas encore associé au portefeuille {engineId}. L'accès reste fermé tant que le propriétaire n'a pas été attribué côté administration.</p><button className="vp-quiet" onClick={signOut}>SE DÉCONNECTER</button></div>:<>
       <div className="vp-account"><span>{session.email}</span><button className="vp-quiet" onClick={signOut}>DÉCONNEXION</button></div>
       <div className="vp-metrics">
-        <div className="vp-capital"><small>CAPITAL INITIAL</small><div className="vp-edit"><input type="number" min="1" step="any" value={capitalDraft} onChange={e=>setCapitalDraft(e.target.value)}/><button onClick={saveCapital} disabled={capitalBusy||Number(capitalDraft)===n(portfolio.initial_capital)}>{capitalBusy?"…":"ENREGISTRER"}</button></div></div>
+        <div className="vp-capital"><small>CAPITAL INITIAL · {currencyDraft}</small><div className="vp-edit"><input type="number" min="1" step="any" value={capitalDraft} onChange={e=>setCapitalDraft(e.target.value)}/><button onClick={saveCapital} disabled={capitalBusy||!capitalDraft.trim()||(Number(capitalDraft)===n(portfolio.initial_capital)&&currencyDraft===portfolio.currency)}>{capitalBusy?"…":"ENREGISTRER"}</button></div></div>
         <div><small>RÉSULTAT RÉALISÉ</small><b className={realized>=0?"vp-positive":"vp-negative"}>{fmt(realized,portfolio.currency)}</b></div>
         <div><small>POSITIONS OUVERTES</small><b>{openPositions.length}</b></div>
         <div><small>RÉSULTAT LATENT</small><b className={floating>=0?"vp-positive":"vp-negative"}>{fmt(floating,portfolio.currency)}</b></div>
         <div><small>ÉQUITÉ VIRTUELLE</small><b>{fmt(equity,portfolio.currency)}</b></div>
       </div>
-      <div className="vp-settings"><label>DEVISE DU PORTEFEUILLE<select value={portfolio.currency} onChange={e=>void changeCurrency(e.target.value as Currency)} disabled={currencyBusy||positions.length>0}>{(["XOF","EUR","USD"] as Currency[]).map(c=><option key={c} value={c}>{c}</option>)}</select></label><span>{positions.length?"Devise verrouillée tant qu'une position ou un historique existe.":"Sans historique : changement de devise sans conversion nécessaire."}</span><small>Actualisé {lastRefresh||"—"} · {loading?"Synchronisation…":"Synchronisation automatique 20 s"}</small></div>
+      <div className="vp-settings"><label>DEVISE DU PORTEFEUILLE<select value={currencyDraft} onChange={e=>{setCurrencyDraft(e.target.value as Currency);setCapitalDraft("");}} disabled={positions.length>0}>{(["XOF","EUR","USD"] as Currency[]).map(c=><option key={c} value={c}>{c}</option>)}</select></label><span>{positions.length?"Devise verrouillée tant qu'une position ou un historique existe.":"Si tu changes de devise, ressaisis le capital initial dans cette devise puis enregistre."}</span><small>Actualisé {lastRefresh||"—"} · {loading?"Synchronisation…":"Synchronisation automatique 20 s"}</small></div>
       {view==="active"?<div className="vp-list"><div className="vp-subhead"><b>POSITIONS ACTIVES</b><span>{openPositions.length}</span></div>{openPositions.length?openPositions.map(p=><div className="vp-position" key={p.id}><div><b>{p.symbol} · {p.side==="BUY"?"ACHAT":"VENTE"}</b><small>Ouverte {new Date(p.opened_at).toLocaleString("fr-FR")} · Taille gérée par le moteur de risque</small></div><div><span>Entrée {n(p.entry).toLocaleString("fr-FR")} · Cours {n(p.current_price).toLocaleString("fr-FR")}</span><span>SL {n(p.stop_loss).toLocaleString("fr-FR")} · TP {n(p.take_profit).toLocaleString("fr-FR")}</span></div><strong className={n(p.floating_pnl)>=0?"vp-positive":"vp-negative"}>{fmt(n(p.floating_pnl),portfolio.currency)}</strong></div>):<div className="vp-empty">Aucune position ouverte. Les signaux confirmés seront ajoutés automatiquement par le moteur.</div>}</div>:<div className="vp-list"><div className="vp-subhead"><b>HISTORIQUE DES POSITIONS CLÔTURÉES</b><span>{closedPositions.length}</span></div>{closedPositions.length?closedPositions.map(p=><div className="vp-position" key={p.id}><div><b>{p.symbol} · {p.side==="BUY"?"ACHAT":"VENTE"}</b><small>{statusLabel(p.status)} · {p.closed_at?new Date(p.closed_at).toLocaleString("fr-FR"):"—"}</small></div><div><span>Entrée {n(p.entry).toLocaleString("fr-FR")} · Sortie {n(p.close_price).toLocaleString("fr-FR")}</span><span>SL {n(p.stop_loss).toLocaleString("fr-FR")} · TP {n(p.take_profit).toLocaleString("fr-FR")}</span></div><strong className={n(p.realized_pnl)>=0?"vp-positive":"vp-negative"}>{fmt(n(p.realized_pnl),portfolio.currency)}</strong></div>):<div className="vp-empty">Aucune position clôturée dans cet historique.</div>}</div>}
     </>}
     {notice&&<p className="vp-notice" role="status">{notice}</p>}
