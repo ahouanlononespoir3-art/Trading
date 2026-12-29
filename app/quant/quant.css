@@ -141,3 +141,9 @@
 @media(prefers-reduced-motion:reduce){
  .neural-3d-canvas line,.neural-3d-canvas .neuron-aura{animation:none!important}
 }
+
+.quant-workspace-tabs{position:sticky;top:56px;z-index:25;display:flex;gap:8px;padding:10px clamp(10px,3vw,34px);background:rgba(7,11,27,.94);border-bottom:1px solid rgba(139,151,255,.18);backdrop-filter:blur(18px);overflow-x:auto}
+.quant-workspace-tabs button{flex:1;min-width:110px;border:1px solid rgba(139,151,255,.22);border-radius:9px;padding:11px 15px;background:rgba(17,24,52,.75);color:#b9c5e7;font-size:12px;font-weight:750;cursor:pointer}
+.quant-workspace-tabs button.selected{background:linear-gradient(110deg,rgba(98,130,255,.27),rgba(64,203,226,.13));border-color:#76c9ed;color:#f2f8ff}
+#quant-settings,#quant-markets,#quant-signals,#quant-history{scroll-margin-top:125px}
+@media(max-width:700px){.quant-workspace-tabs{top:54px;padding:8px 9px;gap:6px}.quant-workspace-tabs button{min-width:0;padding:10px 8px;font-size:10px}}
