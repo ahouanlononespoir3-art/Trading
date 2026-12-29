@@ -45,12 +45,13 @@ Deno.serve(async(req:Request)=>{
  const auth=await fetch(base+"/rest/v1/rpc/verify_deriv_worker_secret",{method:"POST",headers,body:JSON.stringify({candidate:req.headers.get("x-worker-secret")||""})});
  if(!auth.ok||await auth.json()!==true)return Response.json({error:"Non autorise"},{status:401});
  const rest=async(path:string,init:RequestInit={})=>{const response=await fetch(base+"/rest/v1/"+path,{...init,headers:{...headers,...(init.headers||{})}});const body=await response.text();if(!response.ok)throw new Error("DB "+response.status+" "+body.slice(0,240));return body?JSON.parse(body):null;};
+ const fetchAll=async(path:string,pageSize=1000)=>{const all:any[]=[];for(let offset=0;offset<20000;offset+=pageSize){const rows=await rest(path,{headers:{"Range-Unit":"items",Range:`${offset}-${offset+pageSize-1}`}}) as any[];all.push(...rows);if(rows.length<pageSize)break;}return all;};
  const summary:any[]=[];const errors:string[]=[];
  for(const source of SOURCES){
   try{
    const strategies=await rest("autonomous_strategies?engine_id=eq."+source.engine+"&select=id,engine_id,strategy_key,family,status,version,paper_started_at,activated_at&order=discovered_at.asc") as Strategy[];
    const strategyMap=new Map(strategies.map(s=>[s.strategy_key,s]));
-   const candidates=await rest(source.table+"?select=id,symbol,market_name,timeframe,"+source.key+",direction,entry,stop_loss,take_profit,candle_at,created_at&order=created_at.desc&limit=1000") as Candidate[];
+   const candidates=await fetchAll(source.table+"?select=id,symbol,market_name,timeframe,"+source.key+",direction,entry,stop_loss,take_profit,candle_at,created_at&order=created_at.desc&limit=1000") as Candidate[];
    const uniqueMap=new Map<string,Candidate>();
    for(const c of candidates){const family=norm(String((c as any)[source.key]||""));const key=family+"|"+c.symbol+"|"+c.timeframe+"|"+c.candle_at;if(!uniqueMap.has(key))uniqueMap.set(key,c);}
    const uniqueCandidates=[...uniqueMap.values()];
