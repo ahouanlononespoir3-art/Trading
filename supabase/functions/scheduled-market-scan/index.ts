@@ -23,7 +23,7 @@ Deno.serve(async (req: Request) => {
   const cat=await ask({active_symbols:"brief"}),list=Array.isArray(cat.active_symbols)?cat.active_symbols:[];
   const isSynthetic=(s:any)=>{const label=String(s.display_name||s.underlying_symbol_name||"").toLowerCase();const category=String(s.market_display_name||s.market||"").toLowerCase();return /volatility|boom|crash|step index|range break|jump index|drift switch|daily reset/.test(label)||/synthetic/.test(category);};
   const allMarkets=list.filter((s:any)=>!s.is_trading_suspended&&isSynthetic(s)).map((s:any)=>({name:String(s.display_name||s.underlying_symbol_name||s.symbol||""),symbol:String(s.underlying_symbol||s.symbol||"")})).filter((m:any)=>m.symbol);
-  const uniqueMarkets=[...new Map(allMarkets.map((m:any)=>[m.symbol,m])).values()];
+  const uniqueMarkets=Array.from(new Map<string,{name:string;symbol:string}>(allMarkets.map((m:any)=>[m.symbol,m] as [string,{name:string;symbol:string}])).values());
   const engineState=(await rest("autonomous_engine_state?engine_id=eq.DERIV&select=settings"))[0]||{settings:{}};
   const cursorRaw=Number(engineState.settings?.deriv_market_cursor||0);
   const marketOffset=uniqueMarkets.length?((Number.isSafeInteger(cursorRaw)?cursorRaw:0)%uniqueMarkets.length):0;
