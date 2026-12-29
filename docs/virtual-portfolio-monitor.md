@@ -1,26 +1,22 @@
-# Surveillance des portefeuilles virtuels
+# Surveillance et allocation des portefeuilles virtuels
 
-## Fonctionnement
+## Exécution en arrière-plan
+- Supabase Cron exécute `virtual-portfolio-monitor` chaque minute, navigateur fermé ou non.
+- Le secret de worker existant est lu dans Supabase Vault; il n'est pas envoyé au navigateur.
+- Le moniteur lit les positions ouvertes des deux moteurs séparément.
+- Les ticks Deriv doivent être positifs, récents (15 secondes maximum) et horodatés correctement.
+- Les P/L flottants sont mis à jour à partir des cours réels.
+- Une position qui atteint TP ou SL est clôturée par une RPC atomique; le P/L est enregistré une seule fois.
 
-- La fonction Supabase `virtual-portfolio-monitor` est exécutée côté serveur.
-- Le cron Supabase l'appelle chaque minute avec le secret existant `deriv_worker_secret`, lu depuis Vault. Le secret n'est jamais exposé au navigateur.
-- La fonction ne lit que les positions `OPEN` de `virtual_positions`.
-- Les ticks Deriv sont vérifiés (prix positif, horodatage entier, fraîcheur maximale de 15 secondes).
-- Les cours sont demandés par lots parallèles afin de limiter la durée d'exécution.
-- Les P/L flottants sont actualisés à partir du dernier tick exploitable.
-- Un TP ou SL touché ferme la position via `close_virtual_position`, qui met à jour la position et le P/L réalisé dans une seule transaction.
-- Aucune commande d'achat ou de vente réelle n'est transmise à Deriv.
+## Entrée automatique au portefeuille
+- Un signal doit d'abord être confirmé par un worker de gouvernance et inscrit dans `engine_confirmed_signals`.
+- `allocate_confirmed_virtual_signals` traite les signaux confirmés en attente et évite les doublons.
+- Le budget par position est plafonné à 0,5 % de l'equity; le risque ouvert cumulé est plafonné à 2 %.
+- La taille est exprimée en unités virtuelles normalisées: `quantity × distance au stop = budget de risque`, avec `point_value = 1`. Ce ne sont pas des tailles de contrat Deriv.
+- Si le plafond de risque est atteint, le signal confirmé reste en attente jusqu'à ce qu'une allocation devienne possible. Les signaux expirés ne sont pas ouverts.
+- DERIV et QUANT 1 ont des portefeuilles, des signaux et des plafonds séparés.
 
-## Sécurité et idempotence
+## Limites honnêtes
+Le scanner DERIV actuel produit des candidats, pas des signaux confirmés. Le worker QUANT 1 produit des lignes `RESEARCH_ONLY`. Aucun de ces candidats n'est automatiquement promu. Le mécanisme de confirmation et d'allocation est prêt à recevoir un signal approuvé, mais le producteur de confirmation doit encore satisfaire les tests de découverte, validation, holdout, walk-forward et paper trading de 14 jours.
 
-- Chaque appel doit présenter le secret de worker validé par `verify_deriv_worker_secret`.
-- Les positions sont isolées par `engine_id` (`DERIV` ou `QUANT_1`).
-- La RPC ne ferme qu'une position encore `OPEN`; une seconde tentative ne modifie pas le P/L.
-- Si le cours est absent ou périmé, la position reste ouverte et n'est pas marquée artificiellement.
-- Le moniteur ne crée aucune position et ne promeut aucun candidat.
-
-## Limite fonctionnelle actuelle
-
-Le scanner DERIV existant stocke ses résultats en `CANDIDATE_ONLY`. La promotion automatique vers un signal confirmé et la création d'une position virtuelle avec une allocation de taille fournie par un gestionnaire de risque ne sont pas encore reliées. En conséquence, le portefeuille peut rester vide même si des candidats sont enregistrés. Il ne faut pas modifier manuellement leur statut pour contourner les validations.
-
-Les portefeuilles sont initialisés avec un capital de référence de 1 000 USD. Ce montant est un paramètre initial de base de données, pas un capital confirmé par l'utilisateur. La conversion de devise exige un taux FX vérifié.
+Aucun ordre réel n'est envoyé.
