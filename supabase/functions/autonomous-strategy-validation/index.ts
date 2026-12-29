@@ -45,7 +45,7 @@ Deno.serve(async(req:Request)=>{
  const auth=await fetch(base+"/rest/v1/rpc/verify_deriv_worker_secret",{method:"POST",headers,body:JSON.stringify({candidate:req.headers.get("x-worker-secret")||""})});
  if(!auth.ok||await auth.json()!==true)return Response.json({error:"Non autorise"},{status:401});
  const rest=async(path:string,init:RequestInit={})=>{const response=await fetch(base+"/rest/v1/"+path,{...init,headers:{...headers,...(init.headers||{})}});const body=await response.text();if(!response.ok)throw new Error("DB "+response.status+" "+body.slice(0,240));return body?JSON.parse(body):null;};
- const fetchAll=async(path:string,pageSize=1000)=>{const all:any[]=[];for(let offset=0;offset<20000;offset+=pageSize){const rows=await rest(path,{headers:{"Range-Unit":"items",Range:`${offset}-${offset+pageSize-1}`}}) as any[];all.push(...rows);if(rows.length<pageSize)break;}return all;};
+ const fetchAll=async(path:string,pageSize=500)=>{const all:any[]=[];for(let offset=0;offset<20000;offset+=pageSize){const separator=path.includes("?")?"&":"?";const page=await rest(path+separator+"offset="+offset+"&limit="+pageSize) as any[];all.push(...page);if(page.length<pageSize)break;}return all;};
  const summary:any[]=[];const errors:string[]=[];
  for(const source of SOURCES){
   try{
