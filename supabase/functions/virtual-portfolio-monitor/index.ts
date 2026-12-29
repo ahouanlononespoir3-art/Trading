@@ -28,8 +28,17 @@ Deno.serve(async (req: Request) => {
     return body ? JSON.parse(body) : null;
   };
 
+  // Consume only signals already promoted by a trusted engine governance worker.
+  // The database RPC applies idempotency and the independent virtual risk cap.
+  const allocations: Record<string, number> = {};
+  for (const engineId of ["DERIV", "QUANT_1"] as const) {
+    const result = await rest("rpc/allocate_confirmed_virtual_signals", {
+      method: "POST", body: JSON.stringify({ p_engine_id: engineId }),
+    });
+    allocations[engineId] = Number(result || 0);
+  }
   const positions = await rest("virtual_positions?status=eq.OPEN&select=id,engine_id,signal_id,symbol,side,entry,stop_loss,take_profit,current_price,quantity,point_value") as Position[];
-  if (!positions.length) return Response.json({ status: "idle", open_positions: 0, checked: 0, closed: 0, stale: 0 });
+  if (!positions.length) return Response.json({ status: "idle", open_positions: 0, checked: 0, closed: 0, stale: 0, allocations });
 
   const symbols = [...new Set(positions.map((p) => p.symbol))];
   const quotes = new Map<string, { price: number; epoch: number }>();
@@ -112,7 +121,7 @@ Deno.serve(async (req: Request) => {
         updated++;
       }
     }
-    return Response.json({ status: errors.length ? "partial" : "completed", open_positions: positions.length, symbols: symbols.length, updated, closed, stale, errors });
+    return Response.json({ status: errors.length ? "partial" : "completed", open_positions: positions.length, symbols: symbols.length, updated, closed, stale, allocations, errors });
   } catch (error) {
     return Response.json({ error: String(error) }, { status: 500 });
   } finally {
