@@ -127,7 +127,21 @@ Deno.serve(async(req:Request)=>{
       await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({paper_metrics:paperEvidence,approval_evidence:{...evidence,paper:paperEvidence,promotion_blockers:paperBlockers},updated_at:new Date().toISOString()})});
       blockers.splice(0,blockers.length,...paperBlockers);
     }
-    strategyResults.push({strategy_id:id,trades:n,status:strategyStatus,paper_trades:strategyStatus==="paper"?true:false,blockers});
+    if(strategyStatus==="active"&&strategy.activated_at){
+      const frameSeconds:Record<string,number>={M1:60,M15:900,H1:3600,H4:14400,D1:86400};
+      const liveCandidates=candidates.filter(c=>norm(String((c as any)[source.key]||""))===strategy.strategy_key&&Date.parse(c.created_at)>Date.parse(strategy.activated_at!));
+      let confirmed=0;
+      for(const c of liveCandidates){
+        const seconds=frameSeconds[c.timeframe]||0,expires=Date.parse(c.candle_at)+seconds*3000;
+        if(!seconds||expires<=Date.now())continue;
+        const side=["long","buy"].includes(c.direction.toLowerCase())?"BUY":"SELL";
+        await rest("rpc/confirm_engine_signal",{method:"POST",body:JSON.stringify({p_engine_id:source.engine,p_signal_key:source.table+":"+c.id,p_symbol:c.symbol,p_side:side,p_entry:num(c.entry),p_stop_loss:num(c.stop_loss),p_take_profit:num(c.take_profit),p_strategy_key:strategy.strategy_key,p_strategy_version:strategy.version,p_expires_at:new Date(expires).toISOString()})});
+        confirmed++;
+      }
+      strategyResults.push({strategy_id:id,trades:n,status:strategyStatus,confirmed_signals:confirmed,blockers});
+    }else{
+      strategyResults.push({strategy_id:id,trades:n,status:strategyStatus,paper_trades:strategyStatus==="paper",blockers});
+    }
    }
    summary.push({engine:source.engine,candidates:candidates.length,market_timeframe_groups:grouped.size,candle_failures:candleFailures,observations:observations.length,resolved:observations.filter(x=>x.outcome==="TP"||x.outcome==="SL").length,ambiguous:observations.filter(x=>x.outcome==="AMBIGUOUS").length,pending:observations.filter(x=>x.outcome==="PENDING").length,strategies:strategyResults});
   }catch(e){errors.push(source.engine+": "+String(e).slice(0,300));}
