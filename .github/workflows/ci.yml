@@ -33,8 +33,13 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Set up Deno
         uses: denoland/setup-deno@v2
-      - name: Type-check Supabase Edge Function
-        run: deno check supabase/functions/scheduled-market-scan/index.ts
+      - name: Type-check Supabase Edge Functions
+        run: |
+          deno check supabase/functions/scheduled-market-scan/index.ts
+          deno check supabase/functions/quant-autonomous-research/index.ts
+          deno check supabase/functions/autonomous-strategy-discovery/index.ts
+          deno check supabase/functions/autonomous-strategy-validation/index.ts
+          deno check supabase/functions/virtual-portfolio-monitor/index.ts
       - name: Run engine tests
         run: npm test
       - name: Set up Python
