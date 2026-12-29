@@ -250,6 +250,6 @@ export default function QuantTerminal(){
         <p className="quant-notice">{notice}</p>
       </section>
     </div>
-    <footer className="quant-footer">KRONOS QUANT-AI · TERMINAL DE RECHERCHE · DONNÉES PUBLIQUES DERIV · PAS D'EXÉCUTION D'ORDRES</footer>
+    <footer className="quant-footer">QUANT 1 · TERMINAL DE RECHERCHE AUTONOME · DONNÉES PUBLIQUES DERIV · PAS D'EXÉCUTION D'ORDRES</footer>
   </main>;
 }
