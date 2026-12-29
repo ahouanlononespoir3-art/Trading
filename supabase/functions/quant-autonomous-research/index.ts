@@ -19,7 +19,7 @@ Deno.serve(async(req:Request)=>{
  if(!Array.isArray(claimed)||!claimed.length)return Response.json({status:"skipped",reason:"Moteur désactivé ou recherche déjà en cours"},{status:202});
  const run=(await rest("autonomous_research_runs",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify([{engine_id:"QUANT_1",status:"running",metadata:{worker:"quant-autonomous-research",timeframes:["M15","H1","H4"],candidate_status:"RESEARCH_ONLY"}}])}))[0];
  const ws=new WebSocket("wss://api.derivws.com/trading/v1/options/ws/public");
- const pending=new Map<number,{resolve:(v:any)=>void;reject:(e:Error)=>void;timer:number}>();let rid=0;
+ const pending=new Map<number,{resolve:(v:any)=>void;reject:(e:Error)=>void;timer:ReturnType<typeof setTimeout>}>();let rid=0;
  const ask=(payload:Record<string,unknown>)=>new Promise<any>((resolve,reject)=>{const id=++rid;const timer=setTimeout(()=>{pending.delete(id);reject(new Error("Deriv timeout"));},12000);pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({...payload,req_id:id}));});
   const askWithRetry=async(payload:Record<string,unknown>,attempts=2)=>{let lastError:unknown;for(let attempt=0;attempt<attempts;attempt++){try{return await ask(payload);}catch(error){lastError=error;if(attempt+1<attempts)await new Promise(resolve=>setTimeout(resolve,300*(attempt+1)));}}throw lastError instanceof Error?lastError:new Error(String(lastError));};
  try{
@@ -45,9 +45,9 @@ Deno.serve(async(req:Request)=>{
       .then((response:any)=>({ok:true,response})).catch((error:any)=>({ok:false,error}))));
     for(let index=0;index<FRAMES.length;index++){
      const frame=FRAMES[index],result=historyResults[index];
-     if(!result.ok){failed++;failedTasks.push(market.symbol+":"+frame.name+":"+String(result.error||"history error").slice(0,140));continue;}
+     if("error" in result){failed++;failedTasks.push(market.symbol+":"+frame.name+":"+String(result.error||"history error").slice(0,140));continue;}
      const response=result.response;
-     const candles=(Array.isArray(response.candles)?response.candles:[]).map((x:any)=>({epoch:Number(x.epoch),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close)} as Candle))
+     const candles:Candle[]=(Array.isArray(response.candles)?response.candles:[]).map((x:any)=>({epoch:Number(x.epoch),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close)} as Candle))
       .filter((x:Candle)=>Number.isSafeInteger(x.epoch)&&x.epoch>0&&x.epoch%frame.seconds===0&&x.epoch+frame.seconds<=clock&&[x.open,x.high,x.low,x.close].every(finite)&&x.high>=Math.max(x.open,x.close,x.low)&&x.low<=Math.min(x.open,x.close,x.high));
      if(candles.length<100||clock-(candles[candles.length-1].epoch+frame.seconds)>frame.seconds*2){failed++;continue;}
      let continuous=true;for(let i=1;i<candles.length;i++)if(candles[i].epoch-candles[i-1].epoch!==frame.seconds){continuous=false;break;}
