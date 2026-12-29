@@ -38,7 +38,7 @@ Deno.serve(async (req: Request) => {
   let requestId = 0;
   const ask = (payload: Record<string, unknown>) => new Promise<any>((resolve, reject) => {
     const id = ++requestId;
-    const timer = setTimeout(() => { pending.delete(id); reject(new Error("Deriv timeout")); }, 12000);
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error("Deriv timeout")); }, 8000);
     pending.set(id, { resolve, reject, timer });
     ws.send(JSON.stringify({ ...payload, req_id: id }));
   });
@@ -63,16 +63,25 @@ Deno.serve(async (req: Request) => {
 
     let stale = 0, closed = 0, updated = 0;
     const errors: string[] = [];
-    for (const symbol of symbols) {
-      try {
-        const response = await ask({ ticks: symbol });
-        const price = Number(response.tick?.quote), epoch = Number(response.tick?.epoch);
-        const now = Math.floor(Date.now() / 1000);
-        if (!Number.isFinite(price) || price <= 0 || !Number.isSafeInteger(epoch) || epoch <= 0 || now - epoch > 15 || epoch > now + 2) {
-          stale++; continue;
-        }
-        quotes.set(symbol, { price, epoch });
-      } catch (error) { stale++; errors.push(symbol + ": " + String(error)); }
+    // Fetch quotes in small parallel batches so a portfolio with many symbols
+    // can still be monitored inside the scheduled worker's 30-second window.
+    for (let offset = 0; offset < symbols.length; offset += 10) {
+      const batch = symbols.slice(offset, offset + 10);
+      const results = await Promise.all(batch.map(async (symbol) => {
+        try {
+          const response = await ask({ ticks: symbol });
+          const price = Number(response.tick?.quote), epoch = Number(response.tick?.epoch);
+          const now = Math.floor(Date.now() / 1000);
+          if (!Number.isFinite(price) || price <= 0 || !Number.isSafeInteger(epoch) || epoch <= 0 || now - epoch > 15 || epoch > now + 2) {
+            return { symbol, error: "Cours absent ou périmé" };
+          }
+          return { symbol, price, epoch };
+        } catch (error) { return { symbol, error: String(error) }; }
+      }));
+      for (const result of results) {
+        if ("price" in result && "epoch" in result) quotes.set(result.symbol, { price: result.price, epoch: result.epoch });
+        else { stale++; errors.push(result.symbol + ": " + result.error); }
+      }
     }
 
     for (const position of positions) {
