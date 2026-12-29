@@ -36,15 +36,16 @@ Deno.serve(async(req:Request)=>{
   const processMarket=async(market:any)=>{
    const localRows:any[]=[];
    try{
-    const [tick,...historyResults]=await Promise.all([
-     ask({ticks:market.symbol}),
-     ...FRAMES.map(frame=>ask({ticks_history:market.symbol,end:"latest",count:260,style:"candles",granularity:frame.seconds}))
-    ]);
+    const tick=await ask({ticks:market.symbol});
     const quote=Number(tick.tick?.quote),epoch=Number(tick.tick?.epoch),clock=Math.floor(Date.now()/1000);
     if(!finite(quote)||!Number.isSafeInteger(epoch)||epoch<=0||clock-epoch>15||epoch>clock+2)throw new Error("Tick périmé");
     ticksOk++;
+    const historyResults=await Promise.all(FRAMES.map(frame=>ask({ticks_history:market.symbol,end:"latest",count:260,style:"candles",granularity:frame.seconds})
+      .then((response:any)=>({ok:true,response})).catch((error:any)=>({ok:false,error}))));
     for(let index=0;index<FRAMES.length;index++){
-     const frame=FRAMES[index],response=historyResults[index];
+     const frame=FRAMES[index],result=historyResults[index];
+     if(!result.ok){failed++;continue;}
+     const response=result.response;
      const candles=(Array.isArray(response.candles)?response.candles:[]).map((x:any)=>({epoch:Number(x.epoch),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close)} as Candle))
       .filter((x:Candle)=>Number.isSafeInteger(x.epoch)&&x.epoch>0&&x.epoch%frame.seconds===0&&x.epoch+frame.seconds<=clock&&[x.open,x.high,x.low,x.close].every(finite)&&x.high>=Math.max(x.open,x.close,x.low)&&x.low<=Math.min(x.open,x.close,x.high));
      if(candles.length<100||clock-(candles[candles.length-1].epoch+frame.seconds)>frame.seconds*2){failed++;continue;}
