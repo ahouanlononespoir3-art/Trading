@@ -33,7 +33,7 @@ Deno.serve(async(req:Request)=>{
   const marketOffset=allMarkets.length?((Number.isSafeInteger(cursorRaw)?cursorRaw:0)%allMarkets.length):0;
   const markets=allMarkets.length<=30?allMarkets:[...allMarkets.slice(marketOffset),...allMarkets.slice(0,marketOffset)].slice(0,30);
   const nextCursor=allMarkets.length?(marketOffset+markets.length)%allMarkets.length:0;
-  const rows:any[]=[];let scanned=0,failed=0,historyOk=0,ticksOk=0;
+  const rows:any[]=[];const failedTasks:string[]=[];let scanned=0,failed=0,historyOk=0,ticksOk=0;
   const processMarket=async(market:any)=>{
    const localRows:any[]=[];
    try{
@@ -45,7 +45,7 @@ Deno.serve(async(req:Request)=>{
       .then((response:any)=>({ok:true,response})).catch((error:any)=>({ok:false,error}))));
     for(let index=0;index<FRAMES.length;index++){
      const frame=FRAMES[index],result=historyResults[index];
-     if(!result.ok){failed++;continue;}
+     if(!result.ok){failed++;failedTasks.push(market.symbol+":"+frame.name+":"+String(result.error||"history error").slice(0,140));continue;}
      const response=result.response;
      const candles=(Array.isArray(response.candles)?response.candles:[]).map((x:any)=>({epoch:Number(x.epoch),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close)} as Candle))
       .filter((x:Candle)=>Number.isSafeInteger(x.epoch)&&x.epoch>0&&x.epoch%frame.seconds===0&&x.epoch+frame.seconds<=clock&&[x.open,x.high,x.low,x.close].every(finite)&&x.high>=Math.max(x.open,x.close,x.low)&&x.low<=Math.min(x.open,x.close,x.high));
@@ -76,7 +76,7 @@ Deno.serve(async(req:Request)=>{
      }
     }
     return {ok:true,rows:localRows,failed:0};
-   }catch(error){return {ok:false,rows:localRows,failed:FRAMES.length,error:String(error)};}
+   }catch(error){failedTasks.push(market.symbol+":market:"+String(error).slice(0,140));return {ok:false,rows:localRows,failed:FRAMES.length,error:String(error)};}
   };
   for(let offset=0;offset<markets.length;offset+=5){
    const batch=markets.slice(offset,offset+5);
@@ -88,7 +88,7 @@ Deno.serve(async(req:Request)=>{
   const status=markets.length===0||failed>=markets.length*FRAMES.length?"failed":failed?"partial":"completed";
   await rest("autonomous_research_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status,completed_at:new Date().toISOString(),markets_total:allMarkets.length,markets_scanned:scanned,tasks_total:markets.length*FRAMES.length,tasks_failed:failed,candidates_generated:saved,metadata:{worker:"quant-autonomous-research",history_requests_ok:historyOk,ticks_ok:ticksOk,market_cap:30,catalogue_total:allMarkets.length,market_offset:marketOffset,next_market_cursor:nextCursor,timeframes:FRAMES.map(x=>x.name),candidate_status:"RESEARCH_ONLY",promotion_enabled:false,live_orders:false}})});
   await rest("autonomous_engine_state?engine_id=eq.QUANT_1",{method:"PATCH",body:JSON.stringify({status:failed?"degraded":"idle",settings:{...(claimed[0]?.settings||{}),quant1_market_cursor:nextCursor},last_completed_at:new Date().toISOString(),last_error:failed?failed+" tâches en échec":null,updated_at:new Date().toISOString()})});
-  return Response.json({status,engine:"QUANT_1",markets_total:markets.length,markets_scanned:scanned,history_ok:historyOk,ticks_ok:ticksOk,candidates_saved:saved,tasks_failed:failed,candidate_status:"RESEARCH_ONLY",catalogue_total:allMarkets.length,market_offset:marketOffset,next_market_cursor:nextCursor});
+  return Response.json({status,engine:"QUANT_1",markets_total:markets.length,markets_scanned:scanned,history_ok:historyOk,ticks_ok:ticksOk,candidates_saved:saved,tasks_failed:failed,candidate_status:"RESEARCH_ONLY",catalogue_total:allMarkets.length,market_offset:marketOffset,next_market_cursor:nextCursor,failed_task_samples:failedTasks.slice(0,30)});
  }catch(error){
   await rest("autonomous_research_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status:"failed",completed_at:new Date().toISOString(),metadata:{error:String(error)}})}).catch(()=>{});
   await rest("autonomous_engine_state?engine_id=eq.QUANT_1",{method:"PATCH",body:JSON.stringify({status:"degraded",last_error:String(error),updated_at:new Date().toISOString()})}).catch(()=>{});
