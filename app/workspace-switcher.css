@@ -12,3 +12,10 @@
 .workspace-new{color:#83eaf2}
 .workspace-separation{color:#8795bf}
 @media(max-width:700px){.workspace-switcher{padding:7px 9px}.workspace-separation{color:#8795bf}}
+
+.workspace-switcher{background:rgba(8,15,23,.96);border-bottom:1px solid #263746;backdrop-filter:blur(18px)}
+.workspace-switcher-brand{font-size:10px;font-weight:800;letter-spacing:1.1px;text-decoration:none;color:#dce7ee;margin-right:14px;white-space:nowrap}
+.workspace-link{font-weight:650;min-height:38px}
+.chart-active{background:rgba(67,132,190,.16)!important;border-color:#477eaa!important;color:#d5ebff!important}
+.chart-dot{background:#7bb8ed;box-shadow:0 0 10px #477eaa}
+@media(max-width:700px){.workspace-switcher-brand{display:none}.workspace-switcher-inner{flex-wrap:nowrap;overflow-x:auto}.workspace-link{flex:0 0 auto}.workspace-separation{display:none}}
