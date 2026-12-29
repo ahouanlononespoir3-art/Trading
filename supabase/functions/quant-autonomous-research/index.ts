@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { normalizeCandleSeries } from "../../../src/lib/engine/candle-series.ts";
 
 type Candle={epoch:number;open:number;high:number;low:number;close:number};
 const FRAMES=[{name:"M15",seconds:900},{name:"H1",seconds:3600},{name:"H4",seconds:14400}] as const;
@@ -33,7 +34,7 @@ Deno.serve(async(req:Request)=>{
   const marketOffset=allMarkets.length?((Number.isSafeInteger(cursorRaw)?cursorRaw:0)%allMarkets.length):0;
   const markets=allMarkets.length<=30?allMarkets:[...allMarkets.slice(marketOffset),...allMarkets.slice(0,marketOffset)].slice(0,30);
   const nextCursor=allMarkets.length?(marketOffset+markets.length)%allMarkets.length:0;
-  const rows:any[]=[];const failedTasks:string[]=[];let scanned=0,failed=0,historyOk=0,ticksOk=0;
+  const rows:any[]=[];const failedTasks:string[]=[];let scanned=0,failed=0,historyOk=0,ticksOk=0,candleGapFrames=0,candleGapIntervals=0;
   const processMarket=async(market:any)=>{
    const localRows:any[]=[];
    try{
@@ -47,11 +48,11 @@ Deno.serve(async(req:Request)=>{
      const frame=FRAMES[index],result=historyResults[index];
      if("error" in result){failed++;failedTasks.push(market.symbol+":"+frame.name+":"+String(result.error||"history error").slice(0,140));continue;}
      const response=result.response;
-     const candles:Candle[]=(Array.isArray(response.candles)?response.candles:[]).map((x:any)=>({epoch:Number(x.epoch),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close)} as Candle))
-      .filter((x:Candle)=>Number.isSafeInteger(x.epoch)&&x.epoch>0&&x.epoch%frame.seconds===0&&x.epoch+frame.seconds<=clock&&[x.open,x.high,x.low,x.close].every(finite)&&x.high>=Math.max(x.open,x.close,x.low)&&x.low<=Math.min(x.open,x.close,x.high));
-     if(candles.length<100||clock-(candles[candles.length-1].epoch+frame.seconds)>frame.seconds*2){failed++;failedTasks.push(market.symbol+":"+frame.name+":insufficient_or_stale_candles("+candles.length+")");continue;}
-     let continuous=true;for(let i=1;i<candles.length;i++)if(candles[i].epoch-candles[i-1].epoch!==frame.seconds){continuous=false;break;}
-     if(!continuous){failed++;failedTasks.push(market.symbol+":"+frame.name+":candle_gap");continue;}
+     const rawCandles:Candle[]=(Array.isArray(response.candles)?response.candles:[]).map((x:any)=>({epoch:Number(x.epoch),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close)} as Candle));
+     const normalized=normalizeCandleSeries(rawCandles,frame.seconds,clock,100,2);
+     if(!normalized.valid){failed++;failedTasks.push(market.symbol+":"+frame.name+":"+(normalized.reason||"invalid_history")+"("+normalized.candles.length+")");continue;}
+     const candles=normalized.candles;
+     if(normalized.gapCount){candleGapFrames++;candleGapIntervals+=normalized.gapCount;}
      historyOk++;
      const persisted=candles.map(x=>({symbol:market.symbol,timeframe:frame.name,candle_at:new Date(x.epoch*1000).toISOString(),open:x.open,high:x.high,low:x.low,close:x.close}));
      for(let ci=0;ci<persisted.length;ci+=100){await rest("deriv_market_candles?on_conflict=symbol,timeframe,candle_at",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(persisted.slice(ci,ci+100))});}
