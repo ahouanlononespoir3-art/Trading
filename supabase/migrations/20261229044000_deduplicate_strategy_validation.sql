@@ -1,0 +1,2 @@
+create unique index if not exists autonomous_strategy_observations_one_signal_per_candle_idx on public.autonomous_strategy_observations(engine_id,strategy_id,symbol,timeframe,candidate_at);
+create unique index if not exists autonomous_strategy_paper_trades_one_signal_per_candle_idx on public.autonomous_strategy_paper_trades(engine_id,strategy_id,symbol,timeframe,candidate_at);
