@@ -60,8 +60,16 @@ Deno.serve(async(req:Request)=>{
    const candleMap=new Map<string,Candle[]>();let candleFailures=0;
    for(const [k,list] of grouped){
     const [symbol,timeframe]=k.split("|");
-    try{const rows=await rest("deriv_market_candles?select=candle_at,open,high,low,close&symbol=eq."+encodeURIComponent(symbol)+"&timeframe=eq."+encodeURIComponent(timeframe)+"&order=candle_at.desc&limit=1000") as Candle[];candleMap.set(k,rows.reverse());}
-    catch{candleFailures++;}
+    try{
+     const frameSeconds:Record<string,number>={M1:60,M15:900,H1:3600,H4:14400,D1:86400};
+     const interval=frameSeconds[timeframe]||0;
+     if(!interval)throw new Error("Timeframe inconnu");
+     const from=Math.min(...list.map(c=>Date.parse(c.candle_at)));
+     const to=Math.max(...list.map(c=>Date.parse(c.candle_at)))+interval*1000*100;
+     const query="deriv_market_candles?select=candle_at,open,high,low,close&symbol=eq."+encodeURIComponent(symbol)+"&timeframe=eq."+encodeURIComponent(timeframe)+"&candle_at=gte."+encodeURIComponent(new Date(from).toISOString())+"&candle_at=lte."+encodeURIComponent(new Date(to).toISOString())+"&order=candle_at.asc";
+     const rows=await fetchAll(query,500) as Candle[];
+     candleMap.set(k,rows);
+    }catch{candleFailures++;}
    }
    const byStrategy=new Map<string,Observation[]>();
    const observations:Observation[]=[];
