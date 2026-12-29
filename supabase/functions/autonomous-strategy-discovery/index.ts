@@ -12,7 +12,8 @@ Deno.serve(async(req:Request)=>{
  const rest=async(path:string,init:RequestInit={})=>{const response=await fetch(base+"/rest/v1/"+path,{...init,headers:{...headers,...(init.headers||{})}});const body=await response.text();if(!response.ok)throw new Error("DB "+response.status+" "+body.slice(0,250));return body?JSON.parse(body):null;};
  const results:any[]=[];
  for(const source of ENGINE_SOURCES){
-  const rows=await rest(source.table+"?select=id,symbol,market_name,timeframe,strategy,strategy_key,direction,created_at,candle_at,rationale&order=created_at.desc&limit=1000") as Candidate[];
+  const select="id,symbol,market_name,timeframe,"+source.keyField+",direction,created_at,candle_at,rationale";
+  const rows=await rest(source.table+"?select="+select+"&order=created_at.desc&limit=1000") as Candidate[];
   const groups=new Map<string,Candidate[]>();
   for(const row of rows){const raw=String((row as any)[source.keyField]||"").trim();if(!raw)continue;const list=groups.get(raw)||[];list.push(row);groups.set(raw,list);}
   let created=0,existing=0;
