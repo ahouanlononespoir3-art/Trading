@@ -3,7 +3,8 @@
 The `autonomous-strategy-validation` Edge Function runs every 30 minutes for DERIV and QUANT 1 independently.
 
 - Repeated scans of the same strategy/market/timeframe/candle are deduplicated into one trade. Each persisted candidate is replayed only against candles strictly after its signal candle.
-- A continuous timeframe sequence is required. Missing bars produce GAP/PENDING evidence and are never silently skipped.
+- Candidate timestamps are anchored to the last fully closed OHLC candle used by the strategy; entry price remains the fresh tick quote. A continuous timeframe sequence is required. Missing bars produce GAP/PENDING evidence and are never silently skipped.
+- The validator paginates candidate history instead of silently limiting each engine to the latest 1,000 rows, so older eligible evidence remains available to the chronological gates.
 - TP and SL touched in the same OHLC candle are AMBIGUOUS and excluded from win/loss statistics.
 - Outcomes are persisted in `autonomous_strategy_observations`, isolated by engine and source candidate.
 - Metrics are split chronologically into discovery, validation, and holdout samples. Three walk-forward folds and explicit 0.10R/0.20R cost-stress scenarios are stored on each strategy version.
