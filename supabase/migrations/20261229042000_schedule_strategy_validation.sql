@@ -1,1 +1,2 @@
+select cron.unschedule(jobid) from cron.job where jobname='autonomous-strategy-validation-every-30-minutes';
 select cron.schedule('autonomous-strategy-validation-every-30-minutes','*/30 * * * *',$$select net.http_post(url := 'https://dzpikhxicqzbdkqfuamw.supabase.co/functions/v1/autonomous-strategy-validation',headers := jsonb_build_object('Content-Type','application/json','x-worker-secret',(select decrypted_secret from vault.decrypted_secrets where name='deriv_worker_secret')),body := '{}'::jsonb,timeout_milliseconds := 120000);$$);
