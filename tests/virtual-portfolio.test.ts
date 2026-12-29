@@ -27,6 +27,7 @@ test("TP closure moves position to history and updates realized P/L", () => {
 test("live quotes update floating P/L; currency selector is limited", () => {
   const p = markPositions(open(), { "1HZ50V": 105 });
   assert.equal(p.openPositions[0].floatingPnl, 10);
-  assert.equal(changePortfolioCurrency(p, "EUR").currency, "EUR");
+  assert.equal(changePortfolioCurrency(p, "XOF").currency, "XOF");
+  assert.throws(() => changePortfolioCurrency(p, "EUR"), /Conversion FX/);
   assert.throws(() => changePortfolioCurrency(p, "GBP" as never), /Devise/);
 });
