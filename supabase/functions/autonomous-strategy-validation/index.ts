@@ -98,10 +98,10 @@ Deno.serve(async(req:Request)=>{
     let strategyStatus=strategy.status,paperStartedAt=strategy.paper_started_at;
     if(strategy.status==="discovered"&&backtestPass){
       paperStartedAt=new Date().toISOString();strategyStatus="paper";
-      await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({status:"paper",paper_started_at:paperStartedAt,validation_metrics:{...normal.validation,discovery:normal.discovery},holdout_metrics:normal.holdout,stress_metrics:stress,approval_evidence:{...evidence,promotion_blockers:["Paper trading prospectif requis : 30 trades et 14 jours","Validation du modèle d'exécution réel indisponible"]},updated_at:paperStartedAt})});
+      await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({status:"paper",paper_started_at:paperStartedAt,discovery_metrics:normal.discovery,validation_metrics:normal.validation,holdout_metrics:normal.holdout,stress_metrics:stress,approval_evidence:{...evidence,promotion_blockers:["Paper trading prospectif requis : 30 trades et 14 jours","Validation du modèle d'exécution réel indisponible"]},updated_at:paperStartedAt})});
       await rest("autonomous_research_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify([{engine_id:source.engine,strategy_id:id,event_type:"strategy_entered_paper",payload:{backtestPass:true,started_at:paperStartedAt,evidence}}])});
     }else{
-      await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({validation_metrics:{...normal.validation,discovery:normal.discovery},holdout_metrics:normal.holdout,stress_metrics:stress,approval_evidence:evidence,updated_at:new Date().toISOString()})});
+      await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({discovery_metrics:normal.discovery,validation_metrics:normal.validation,holdout_metrics:normal.holdout,stress_metrics:stress,approval_evidence:evidence,updated_at:new Date().toISOString()})});
     }
     if(strategyStatus==="paper"&&paperStartedAt){
       const paperCandidates=uniqueCandidates.filter(c=>norm(String((c as any)[source.key]||""))===strategy.strategy_key&&Date.parse(c.created_at)>Date.parse(paperStartedAt!));
