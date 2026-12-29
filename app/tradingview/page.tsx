@@ -1,19 +1,14 @@
 "use client";
 import { useMemo, useState } from "react";
+import { getSupportedTradingViewMarkets, getTradingViewSymbol } from "../../src/lib/market-sources";
 import "./tradingview.css";
 
-const symbols = [
-  { label: "Volatility 10 Index", value: "DERIV:1HZ10V" },
-  { label: "Volatility 25 Index", value: "DERIV:1HZ25V" },
-  { label: "Volatility 50 Index", value: "DERIV:1HZ50V" },
-  { label: "Volatility 75 Index", value: "DERIV:1HZ75V" },
-  { label: "Volatility 100 Index", value: "DERIV:1HZ100V" },
-  { label: "Volatility 10 (1s)", value: "DERIV:1HZ10V" },
-  { label: "Volatility 25 (1s)", value: "DERIV:1HZ25V" },
-  { label: "Volatility 50 (1s)", value: "DERIV:1HZ50V" },
-  { label: "Volatility 75 (1s)", value: "DERIV:1HZ75V" },
-  { label: "Volatility 100 (1s)", value: "DERIV:1HZ100V" },
-];
+// Use the repository's exact verified TradingView symbol catalogue; never alias
+// standard and 1-second indices to the same instrument.
+const symbols = getSupportedTradingViewMarkets().flatMap((label) => {
+  const value = getTradingViewSymbol(label);
+  return value ? [{ label, value }] : [];
+});
 const frames = [{label:"1 min",value:"1"},{label:"5 min",value:"5"},{label:"15 min",value:"15"},{label:"1 h",value:"60"},{label:"4 h",value:"240"},{label:"1 jour",value:"D"}];
 
 export default function TradingViewWorkspace(){
