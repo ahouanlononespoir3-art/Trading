@@ -1,0 +1,112 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+
+type Position = {
+  id: string; engine_id: "DERIV" | "QUANT_1"; signal_id: string; symbol: string;
+  side: "BUY" | "SELL"; entry: number; stop_loss: number; take_profit: number;
+  current_price: number; quantity: number; point_value: number; status: "OPEN";
+};
+
+Deno.serve(async (req: Request) => {
+  if (req.method !== "POST") return Response.json({ error: "POST requis" }, { status: 405 });
+  const base = Deno.env.get("SUPABASE_URL") || "";
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  if (!base || !key) return Response.json({ error: "Configuration absente" }, { status: 500 });
+
+  const supplied = req.headers.get("x-worker-secret") || "";
+  const headers = { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" };
+  const auth = await fetch(base + "/rest/v1/rpc/verify_deriv_worker_secret", {
+    method: "POST", headers, body: JSON.stringify({ candidate: supplied }),
+  });
+  if (!auth.ok || await auth.json() !== true) return Response.json({ error: "Non autorise" }, { status: 401 });
+
+  const rest = async (path: string, init: RequestInit = {}) => {
+    const response = await fetch(base + "/rest/v1/" + path, {
+      ...init, headers: { ...headers, ...(init.headers || {}) },
+    });
+    const body = await response.text();
+    if (!response.ok) throw new Error("DB " + response.status + " " + body.slice(0, 300));
+    return body ? JSON.parse(body) : null;
+  };
+
+  const positions = await rest("virtual_positions?status=eq.OPEN&select=id,engine_id,signal_id,symbol,side,entry,stop_loss,take_profit,current_price,quantity,point_value") as Position[];
+  if (!positions.length) return Response.json({ status: "idle", open_positions: 0, checked: 0, closed: 0, stale: 0 });
+
+  const symbols = [...new Set(positions.map((p) => p.symbol))];
+  const quotes = new Map<string, { price: number; epoch: number }>();
+  const ws = new WebSocket("wss://api.derivws.com/trading/v1/options/ws/public");
+  const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void; timer: number }>();
+  let requestId = 0;
+  const ask = (payload: Record<string, unknown>) => new Promise<any>((resolve, reject) => {
+    const id = ++requestId;
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error("Deriv timeout")); }, 12000);
+    pending.set(id, { resolve, reject, timer });
+    ws.send(JSON.stringify({ ...payload, req_id: id }));
+  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Deriv connexion timeout")), 10000);
+      ws.onopen = () => { clearTimeout(timer); resolve(); };
+      ws.onerror = () => { clearTimeout(timer); reject(new Error("Deriv WebSocket error")); };
+      ws.onmessage = (event) => {
+        let data: any; try { data = JSON.parse(String(event.data)); } catch { return; }
+        const id = Number(data.req_id || data.echo_req?.req_id || 0);
+        const waiter = pending.get(id);
+        if (!waiter) return;
+        pending.delete(id); clearTimeout(waiter.timer);
+        data.error ? waiter.reject(new Error(data.error.message || "Deriv error")) : waiter.resolve(data);
+      };
+      ws.onclose = () => {
+        for (const waiter of pending.values()) { clearTimeout(waiter.timer); waiter.reject(new Error("Socket ferme")); }
+        pending.clear();
+      };
+    });
+
+    let stale = 0, closed = 0, updated = 0;
+    const errors: string[] = [];
+    for (const symbol of symbols) {
+      try {
+        const response = await ask({ ticks: symbol });
+        const price = Number(response.tick?.quote), epoch = Number(response.tick?.epoch);
+        const now = Math.floor(Date.now() / 1000);
+        if (!Number.isFinite(price) || price <= 0 || !Number.isSafeInteger(epoch) || epoch <= 0 || now - epoch > 15 || epoch > now + 2) {
+          stale++; continue;
+        }
+        quotes.set(symbol, { price, epoch });
+      } catch (error) { stale++; errors.push(symbol + ": " + String(error)); }
+    }
+
+    for (const position of positions) {
+      const quote = quotes.get(position.symbol);
+      if (!quote) continue;
+      const hitTp = position.side === "BUY" ? quote.price >= Number(position.take_profit) : quote.price <= Number(position.take_profit);
+      const hitSl = position.side === "BUY" ? quote.price <= Number(position.stop_loss) : quote.price >= Number(position.stop_loss);
+      // Tick-by-tick quotes avoid guessing the order of TP/SL touches within a candle.
+      if (hitTp && hitSl) { stale++; continue; }
+      if (hitTp || hitSl) {
+        const reason = hitTp ? "TP" : "SL";
+        const target = hitTp ? Number(position.take_profit) : Number(position.stop_loss);
+        const result = await rest("rpc/close_virtual_position", {
+          method: "POST",
+          body: JSON.stringify({
+            p_engine_id: position.engine_id, p_position_id: position.id,
+            p_close_price: target, p_closed_at: new Date(quote.epoch * 1000).toISOString(), p_reason: reason,
+          }),
+        });
+        if (Array.isArray(result) && result.length) closed++;
+      } else {
+        const direction = position.side === "BUY" ? 1 : -1;
+        const floating = (quote.price - Number(position.entry)) * direction * Number(position.quantity) * Number(position.point_value);
+        await rest("virtual_positions?id=eq." + encodeURIComponent(position.id) + "&engine_id=eq." + position.engine_id + "&status=eq.OPEN", {
+          method: "PATCH", headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({ current_price: quote.price, floating_pnl: floating }),
+        });
+        updated++;
+      }
+    }
+    return Response.json({ status: errors.length ? "partial" : "completed", open_positions: positions.length, symbols: symbols.length, updated, closed, stale, errors });
+  } catch (error) {
+    return Response.json({ error: String(error) }, { status: 500 });
+  } finally {
+    ws.close();
+  }
+});
