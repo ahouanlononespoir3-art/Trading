@@ -147,3 +147,16 @@
 .quant-workspace-tabs button.selected{background:linear-gradient(110deg,rgba(98,130,255,.27),rgba(64,203,226,.13));border-color:#76c9ed;color:#f2f8ff}
 #quant-settings,#quant-markets,#quant-signals,#quant-history{scroll-margin-top:125px}
 @media(max-width:700px){.quant-workspace-tabs{top:54px;padding:8px 9px;gap:6px}.quant-workspace-tabs button{min-width:0;padding:10px 8px;font-size:10px}}
+
+
+/* Minimal personal interface: keep research internals out of the visible workspace. */
+.quant-context,.quant-sidebar,.quant-notice,.quant-footer{display:none!important}
+.quant-layout{display:block!important;max-width:1180px;padding:0 18px!important}
+.quant-main{min-width:0}
+.quant-workspace-tabs{max-width:1180px;margin:14px auto 18px;padding:0 18px;display:flex;gap:7px;overflow-x:auto}
+.quant-workspace-tabs button{flex:0 0 auto;border:1px solid #34424d;border-radius:8px;background:#111a24;color:#aab8c4;padding:10px 16px;font-size:12px}
+.quant-workspace-tabs button.selected{background:#1a3028;border-color:#4b8b69;color:#d9f5e5}
+.quant-main>.quant-card[hidden]{display:none!important}
+.quant-main>.quant-card{max-width:100%}
+#quant-signals .quant-card-heading,#quant-signals>.quant-card-heading{display:none}
+@media(max-width:700px){.quant-layout{padding:0 10px!important}.quant-workspace-tabs{padding:0 10px;margin:10px auto 14px}.quant-workspace-tabs button{padding:9px 13px;font-size:11px}}
