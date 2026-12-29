@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 type Candidate={id:number;symbol:string;market_name:string;timeframe:string;strategy?:string;strategy_key?:string;direction:string;entry:number|string;stop_loss:number|string;take_profit:number|string;candle_at:string;created_at:string};
 type Candle={candle_at:string;open:number|string;high:number|string;low:number|string;close:number|string};
-type Strategy={id:string;engine_id:string;strategy_key:string;family:string;status:string};
+type Strategy={id:string;engine_id:string;strategy_key:string;family:string;status:string;version:number;paper_started_at:string|null;activated_at:string|null};
 type Observation={engine_id:string;strategy_id:string;source_table:string;source_candidate_id:number;symbol:string;timeframe:string;direction:string;entry:number;stop_loss:number;take_profit:number;candidate_at:string;outcome:string;result_r:number|null;bars_to_resolution:number|null;resolved_at:string|null;data_quality:string};
 const SOURCES=[{engine:"DERIV",table:"deriv_strategy_candidates",key:"strategy"},{engine:"QUANT_1",table:"quant1_research_candidates",key:"strategy_key"}] as const;
 const norm=(s:string)=>s.toLowerCase().replace(/[^a-z0-9_]+/g,"_").slice(0,100);
@@ -48,7 +48,7 @@ Deno.serve(async(req:Request)=>{
  const summary:any[]=[];const errors:string[]=[];
  for(const source of SOURCES){
   try{
-   const strategies=await rest("autonomous_strategies?engine_id=eq."+source.engine+"&select=id,engine_id,strategy_key,family,status&order=discovered_at.asc") as Strategy[];
+   const strategies=await rest("autonomous_strategies?engine_id=eq."+source.engine+"&select=id,engine_id,strategy_key,family,status,version,paper_started_at,activated_at&order=discovered_at.asc") as Strategy[];
    const strategyMap=new Map(strategies.map(s=>[s.strategy_key,s]));
    const candidates=await rest(source.table+"?select=id,symbol,market_name,timeframe,"+source.key+",direction,entry,stop_loss,take_profit,candle_at,created_at&order=created_at.desc&limit=1000") as Candidate[];
    const grouped=new Map<string,Candidate[]>();
@@ -86,9 +86,48 @@ Deno.serve(async(req:Request)=>{
     if(folds.length<3||folds.filter(f=>f.trades>=15&&f.expectancyR>0&&f.profitFactor>=1.05&&f.maxDrawdownR<=8).length<2)blockers.push("validation walk-forward insuffisante");
     blockers.push("30 trades paper trading réels et 14 jours d'observation non encore établis");
     const evidence={method:"chronological forward OHLC replay; signal candle excluded; first TP/SL touch wins; same-bar TP+SL is ambiguous and excluded",sample_total:n,discovery:normal.discovery,validation:normal.validation,holdout:normal.holdout,walk_forward:folds,stress,stress_cost_assumptions_r:[.1,.2],paper:{trades:0,observed_days:0,expectancyR:0,profitFactor:0,maxDrawdownR:0,netR:0,dataQualityPass:false,executionModelPass:false},tested_symbols:symbols,tested_timeframes:frames,data_as_of:latest?new Date(latest).toISOString():null,promotion_blockers:blockers,backtest_only:true,live_orders:false};
-    await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({validation_metrics:{...normal.validation,discovery:normal.discovery},holdout_metrics:normal.holdout,stress_metrics:stress,approval_evidence:evidence,updated_at:new Date().toISOString()})});
-    await rest("autonomous_research_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify([{engine_id:source.engine,strategy_id:id,event_type:"forward_validation_updated",payload:evidence}])});
-    strategyResults.push({strategy_id:id,trades:n,blockers});
+    const foldsPassing=folds.filter(f=>f.trades>=15&&f.expectancyR>0&&f.profitFactor>=1.05&&f.maxDrawdownR<=8).length;
+    const backtestPass=normal.discovery.trades>=30&&normal.validation.trades>=20&&normal.holdout.trades>=30&&
+      [normal.discovery,normal.validation,normal.holdout].every(m=>m.expectancyR>.05&&m.profitFactor>=1.2&&m.maxDrawdownR<=8&&m.netR>0)&&
+      stress.cost_0_10R.expectancyR>0&&stress.cost_0_10R.profitFactor>=1.05&&stress.cost_0_10R.netR>0&&folds.length===3&&foldsPassing>=2;
+    const strategy=strategies.find(s=>s.id===id)!;
+    let strategyStatus=strategy.status,paperStartedAt=strategy.paper_started_at;
+    if(strategy.status==="discovered"&&backtestPass){
+      paperStartedAt=new Date().toISOString();strategyStatus="paper";
+      await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({status:"paper",paper_started_at:paperStartedAt,validation_metrics:{...normal.validation,discovery:normal.discovery},holdout_metrics:normal.holdout,stress_metrics:stress,approval_evidence:{...evidence,promotion_blockers:["Paper trading prospectif requis : 30 trades et 14 jours","Validation du modèle d'exécution réel indisponible"]},updated_at:paperStartedAt})});
+      await rest("autonomous_research_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify([{engine_id:source.engine,strategy_id:id,event_type:"strategy_entered_paper",payload:{backtestPass:true,started_at:paperStartedAt,evidence}}])});
+    }else{
+      await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({validation_metrics:{...normal.validation,discovery:normal.discovery},holdout_metrics:normal.holdout,stress_metrics:stress,approval_evidence:evidence,updated_at:new Date().toISOString()})});
+    }
+    if(strategyStatus==="paper"&&paperStartedAt){
+      const paperCandidates=candidates.filter(c=>norm(String((c as any)[source.key]||""))===strategy.strategy_key&&Date.parse(c.created_at)>Date.parse(paperStartedAt!));
+      const newPaper:Observation[]=paperCandidates.map(c=>{const o=resolve(c,candleMap.get(c.symbol+"|"+c.timeframe)||[]);o.engine_id=source.engine;o.strategy_id=id;o.source_table=source.table;return o;});
+      for(let pi=0;pi<newPaper.length;pi+=200){
+        const batch=newPaper.slice(pi,pi+200).map(o=>({...o,outcome:o.outcome,result_r:o.result_r}));
+        await rest("autonomous_strategy_paper_trades?on_conflict=engine_id,source_table,source_candidate_id",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify(batch)});
+      }
+      const paperRows=await rest("autonomous_strategy_paper_trades?strategy_id=eq."+id+"&select=id,engine_id,strategy_id,source_table,source_candidate_id,symbol,timeframe,direction,entry,stop_loss,take_profit,candidate_at,outcome,result_r,bars_to_resolution,resolved_at,data_quality&order=candidate_at.asc&limit=5000") as any[];
+      for(const pending of paperRows.filter(p=>p.outcome==="PENDING")){
+        const c:Candidate={id:pending.source_candidate_id,symbol:pending.symbol,market_name:pending.symbol,timeframe:pending.timeframe,direction:pending.direction,entry:pending.entry,stop_loss:pending.stop_loss,take_profit:pending.take_profit,candle_at:pending.candidate_at,created_at:pending.candidate_at};
+        const o=resolve(c,candleMap.get(pending.symbol+"|"+pending.timeframe)||[]);
+        if(o.outcome!=="PENDING"||o.data_quality!=="PASS"){
+          await rest("autonomous_strategy_paper_trades?id=eq."+pending.id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({outcome:o.outcome,result_r:o.result_r,bars_to_resolution:o.bars_to_resolution,resolved_at:o.resolved_at,data_quality:o.data_quality})});
+        }
+      }
+      const refreshed=await rest("autonomous_strategy_paper_trades?strategy_id=eq."+id+"&select=outcome,result_r,candidate_at,resolved_at,data_quality&order=candidate_at.asc&limit=5000") as any[];
+      const paperResolved=refreshed.filter(p=>p.outcome==="TP"||p.outcome==="SL").map(p=>({outcome:p.outcome,result_r:num(p.result_r),candidate_at:p.candidate_at,resolved_at:p.resolved_at,data_quality:p.data_quality})) as Observation[];
+      const pm=metrics(paperResolved),observedDays=Math.max(0,(Date.now()-Date.parse(paperStartedAt))/86400000);
+      const paperEvidence={...pm,observedDays,distinctSessions:new Set(paperResolved.map(p=>String(p.candidate_at).slice(0,10))).size,dataQualityPass:refreshed.every(p=>p.data_quality==="PASS"),executionModelPass:false};
+      const paperBlockers:string[]=[];
+      if(pm.trades<30)paperBlockers.push("30 trades prospectifs minimum");
+      if(observedDays<14)paperBlockers.push("14 jours complets de paper trading minimum");
+      if(pm.expectancyR<=.03||pm.profitFactor<1.15||pm.maxDrawdownR>8)paperBlockers.push("performance paper trading insuffisante");
+      if(!paperEvidence.dataQualityPass)paperBlockers.push("qualité de données paper trading insuffisante");
+      paperBlockers.push("modèle d'exécution et slippage non mesurés indépendamment");
+      await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({paper_metrics:paperEvidence,approval_evidence:{...evidence,paper:paperEvidence,promotion_blockers:paperBlockers},updated_at:new Date().toISOString()})});
+      blockers.splice(0,blockers.length,...paperBlockers);
+    }
+    strategyResults.push({strategy_id:id,trades:n,status:strategyStatus,paper_trades:strategyStatus==="paper"?true:false,blockers});
    }
    summary.push({engine:source.engine,candidates:candidates.length,market_timeframe_groups:grouped.size,candle_failures:candleFailures,observations:observations.length,resolved:observations.filter(x=>x.outcome==="TP"||x.outcome==="SL").length,ambiguous:observations.filter(x=>x.outcome==="AMBIGUOUS").length,pending:observations.filter(x=>x.outcome==="PENDING").length,strategies:strategyResults});
   }catch(e){errors.push(source.engine+": "+String(e).slice(0,300));}
