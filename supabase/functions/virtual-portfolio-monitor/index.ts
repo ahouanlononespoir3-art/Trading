@@ -43,7 +43,7 @@ Deno.serve(async (req: Request) => {
   const symbols = [...new Set(positions.map((p) => p.symbol))];
   const quotes = new Map<string, { price: number; epoch: number }>();
   const ws = new WebSocket("wss://api.derivws.com/trading/v1/options/ws/public");
-  const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void; timer: number }>();
+  const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
   let requestId = 0;
   const ask = (payload: Record<string, unknown>) => new Promise<any>((resolve, reject) => {
     const id = ++requestId;
@@ -76,7 +76,7 @@ Deno.serve(async (req: Request) => {
     // can still be monitored inside the scheduled worker's 30-second window.
     for (let offset = 0; offset < symbols.length; offset += 10) {
       const batch = symbols.slice(offset, offset + 10);
-      const results = await Promise.all(batch.map(async (symbol) => {
+      const results: Array<{ symbol: string; price: number; epoch: number } | { symbol: string; error: string }> = await Promise.all(batch.map(async (symbol) => {
         try {
           const response = await ask({ ticks: symbol });
           const price = Number(response.tick?.quote), epoch = Number(response.tick?.epoch);
