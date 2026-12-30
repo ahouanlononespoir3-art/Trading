@@ -1,0 +1,2 @@
+create unique index if not exists virtual_portfolio_currency_events_engine_converted_at
+ on public.virtual_portfolio_currency_events(engine_id,converted_at);
