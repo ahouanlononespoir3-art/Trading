@@ -3,28 +3,29 @@ revoke all on function private.is_virtual_portfolio_owner(text) from public,anon
 grant execute on function private.is_virtual_portfolio_owner(text) to authenticated,service_role;
 alter table public.virtual_portfolios enable row level security;
 alter table public.virtual_positions enable row level security;
-revoke all on table public.virtual_portfolios,public.virtual_positions from public,anon;
+drop policy if exists virtual_portfolios_owner_update on public.virtual_portfolios;
+revoke all on table public.virtual_portfolios,public.virtual_positions from public,anon,authenticated;
 grant select on public.virtual_portfolios,public.virtual_positions to authenticated;
 
 alter table public.virtual_portfolio_equity_snapshots enable row level security;
 drop policy if exists virtual_portfolio_equity_snapshots_owner_select on public.virtual_portfolio_equity_snapshots;
 create policy virtual_portfolio_equity_snapshots_owner_select on public.virtual_portfolio_equity_snapshots
  for select to authenticated using(private.is_virtual_portfolio_owner(engine_id));
-revoke all on table public.virtual_portfolio_equity_snapshots from public,anon;
+revoke all on table public.virtual_portfolio_equity_snapshots from public,anon,authenticated;
 grant select on public.virtual_portfolio_equity_snapshots to authenticated;
 
 alter table public.autonomous_strategies enable row level security;
 drop policy if exists autonomous_strategies_owner_select on public.autonomous_strategies;
 create policy autonomous_strategies_owner_select on public.autonomous_strategies
  for select to authenticated using(private.is_virtual_portfolio_owner(engine_id));
-revoke all on table public.autonomous_strategies from public,anon;
+revoke all on table public.autonomous_strategies from public,anon,authenticated;
 grant select on public.autonomous_strategies to authenticated;
 
 alter table public.autonomous_strategy_paper_trades enable row level security;
 drop policy if exists autonomous_strategy_paper_trades_owner_select on public.autonomous_strategy_paper_trades;
 create policy autonomous_strategy_paper_trades_owner_select on public.autonomous_strategy_paper_trades
  for select to authenticated using(private.is_virtual_portfolio_owner(engine_id));
-revoke all on table public.autonomous_strategy_paper_trades from public,anon;
+revoke all on table public.autonomous_strategy_paper_trades from public,anon,authenticated;
 grant select on public.autonomous_strategy_paper_trades to authenticated;
 
 -- Public signal feed exposes only safe signal fields, and only while a signal is confirmed and unexpired.
