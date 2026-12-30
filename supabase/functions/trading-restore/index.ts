@@ -57,6 +57,7 @@ Deno.serve(async(req:Request)=>{
     }
     restored[table]=await upsertTablePages(base,key,table,spec.conflict,safeRows);
    }
+   await rest("rpc/sync_trading_restore_sequences",{method:"POST",body:JSON.stringify({})});
    for(const signal of (payload.tables.engine_confirmed_signals||[])){
     if(!signal.portfolio_position_id)continue;
     const positions=await rest("virtual_positions?engine_id=eq."+encodeURIComponent(String(signal.engine_id))+"&signal_id=eq."+encodeURIComponent(String(signal.signal_key))+"&select=id&limit=1") as any[];
