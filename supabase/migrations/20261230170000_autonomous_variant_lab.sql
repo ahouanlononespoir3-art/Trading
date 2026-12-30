@@ -23,8 +23,9 @@ alter table public.autonomous_strategy_variant_runs enable row level security;
 revoke all on public.autonomous_strategy_variant_runs from public,anon,authenticated;
 grant select,insert,update,delete on public.autonomous_strategy_variant_runs to service_role;
 
-create or replace function public.get_variant_lab_market_series(p_symbol_limit integer default 20)
-returns table(symbol text,timeframe text,candle_at timestamptz,open numeric,high numeric,low numeric,close numeric)
+drop function if exists public.get_variant_lab_market_series(integer);
+create function public.get_variant_lab_market_series(p_symbol_limit integer default 20)
+returns table(symbol text,timeframe text,candles jsonb)
 language sql stable security definer set search_path=''
 as $function$
  with latest_symbols as (
@@ -42,8 +43,9 @@ as $function$
   join latest_symbols s on s.symbol=c.symbol
   where c.timeframe in ('M15','H1')
  )
- select r.symbol,r.timeframe,r.candle_at,r.open,r.high,r.low,r.close
- from ranked r where r.rn<=500 order by r.symbol,r.timeframe,r.candle_at;
+ select r.symbol,r.timeframe,
+  jsonb_agg(jsonb_build_object('epoch',extract(epoch from r.candle_at)::bigint,'open',r.open,'high',r.high,'low',r.low,'close',r.close) order by r.candle_at) as candles
+ from ranked r where r.rn<=500 group by r.symbol,r.timeframe order by r.symbol,r.timeframe;
 $function$;
 revoke all on function public.get_variant_lab_market_series(integer) from public,anon,authenticated;
 grant execute on function public.get_variant_lab_market_series(integer) to service_role;
