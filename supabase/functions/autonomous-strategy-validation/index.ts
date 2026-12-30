@@ -59,7 +59,9 @@ Deno.serve(async(req:Request)=>{
    const strategySelect="select=id,engine_id,strategy_key,family,status,version,paper_started_at,activated_at,parameters,approval_evidence,discovery_metrics,validation_metrics,holdout_metrics,stress_metrics";
    const activeStrategies=await rest("autonomous_strategies?engine_id=eq."+source.engine+"&status=eq.active&"+strategySelect+"&order=updated_at.asc&limit=10") as Strategy[];
    const reviewStrategies=await rest("autonomous_strategies?engine_id=eq."+source.engine+"&status=in.(discovered,paper)&"+strategySelect+"&order=updated_at.asc&limit=3") as Strategy[];
-   const strategies=[...new Map([...activeStrategies,...reviewStrategies].map(s=>[s.id,s])).values()];
+   const strategyById=new Map<string,Strategy>();
+   for(const strategy of [...activeStrategies,...reviewStrategies])strategyById.set(strategy.id,strategy);
+   const strategies=[...strategyById.values()];
    const strategyMap=new Map(strategies.map(s=>[s.strategy_key,s]));
    if(!strategies.length){summary.push({engine:source.engine,candidates:0,strategies:[]});continue;}
    const candidates=await fetchAll(source.table+"?select=id,symbol,market_name,timeframe,"+source.key+",direction,entry,stop_loss,take_profit,candle_at,created_at,market_regime,regime_confidence,regime_metrics&order=created_at.desc",500,5000) as Candidate[];
