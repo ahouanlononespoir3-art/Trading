@@ -60,7 +60,7 @@ Deno.serve(async(req:Request)=>{
    const strategies=[...strategyById.values()];
    const strategyMap=new Map(strategies.map(s=>[norm(s.strategy_key),s]));
    if(!strategies.length){summary.push({engine:source.engine,candidates:0,strategies:[]});continue;}
-   const selectedKeys=[...strategyMap.keys()].map(k=>encodeURIComponent(k)).join(",");
+   const selectedKeys=[...strategies.map(s=>s.strategy_key)].map(k=>encodeURIComponent(k)).join(",");
    const candidates=await fetchAll(source.table+"?select=id,symbol,market_name,timeframe,"+source.key+",direction,entry,stop_loss,take_profit,candle_at,created_at,market_regime,regime_confidence,regime_metrics&"+source.key+"=in.("+selectedKeys+")&order=created_at.desc,id.desc",250,2000) as Candidate[];
    const uniqueMap=new Map<string,Candidate>();
    for(const c of candidates){const family=norm(String((c as any)[source.key]||""));const key=family+"|"+c.symbol+"|"+c.timeframe+"|"+c.candle_at;if(!uniqueMap.has(key))uniqueMap.set(key,c);}
@@ -179,7 +179,7 @@ Deno.serve(async(req:Request)=>{
     if(strategyStatus==="active"&&activationAt){
       await sendTelegramNotification({engineId:source.engine,eventType:"strategy_activated",eventKey:id+":"+activationAt,message:"STRATÉGIE ACTIVÉE · "+source.engine+"\nStratégie : "+strategy.strategy_key+" v"+strategy.version+"\nActivation : "+activationAt+"\nLe moteur reste en simulation virtuelle uniquement."});
       const frameSeconds:Record<string,number>={M1:60,M15:900,H1:3600,H4:14400,D1:86400};
-      const liveByMarket=new Map<string,Candidate>();for(const candidate of candidates){if(norm(String((candidate as any)[source.key]||""))!==strategy.strategy_key||Date.parse(candidate.created_at)<=Date.parse(activationAt!))continue;const marketKey=candidate.symbol+"|"+candidate.timeframe;if(!liveByMarket.has(marketKey))liveByMarket.set(marketKey,candidate);}const liveCandidates=[...liveByMarket.values()].slice(0,20);
+      const liveByMarket=new Map<string,Candidate>();for(const candidate of candidates){if(norm(String((candidate as any)[source.key]||""))!==norm(strategy.strategy_key)||Date.parse(candidate.created_at)<=Date.parse(activationAt!))continue;const marketKey=candidate.symbol+"|"+candidate.timeframe;if(!liveByMarket.has(marketKey))liveByMarket.set(marketKey,candidate);}const liveCandidates=[...liveByMarket.values()].slice(0,20);
       let confirmed=0;
       for(const c of liveCandidates){
         const seconds=frameSeconds[c.timeframe]||0,expires=Date.parse(c.candle_at)+seconds*3000;
