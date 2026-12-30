@@ -61,7 +61,7 @@ Deno.serve(async(req:Request)=>{
      if(leaderboard.length){
       const records=leaderboard.map(variant=>({engine_id:source.engine,run_id:runId,symbol:first.symbol,timeframe:first.timeframe,
        variant_id:variant.id,family:variant.family,parameters:variant.parameters,discovery_metrics:variant.discovery,
-       validation_metrics:variant.validation,holdout_metrics:variant.holdout,stressed_holdout_metrics:variant.stressedHoldout,
+       validation_metrics:{...variant.validation,walkForward:variant.walkForward},holdout_metrics:variant.holdout,stressed_holdout_metrics:variant.stressedHoldout,
        approved:variant.approved,selected:discovery.selected?.id===variant.id,rejection_reasons:variant.rejectionReasons}));
       await rest("autonomous_strategy_variant_runs",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(records)});
       variantRecords+=records.length;
@@ -83,10 +83,10 @@ Deno.serve(async(req:Request)=>{
        const parameters={...selected.parameters,symbol:first.symbol,timeframe:first.timeframe,variant_id:selected.id,variant_lab:true};
        const inserted=await rest("autonomous_strategies",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify([{
         engine_id:source.engine,strategy_key:strategyKey,family:selected.family,version:nextVersion,parameters,status:"discovered",
-        discovery_metrics:selected.discovery,validation_metrics:selected.validation,holdout_metrics:selected.holdout,stress_metrics:selected.stressedHoldout,
+        discovery_metrics:selected.discovery,validation_metrics:{...selected.validation,walkForward:selected.walkForward},holdout_metrics:selected.holdout,stress_metrics:selected.stressedHoldout,
         rejection_reasons:[],approval_evidence:{source:"autonomous_variant_lab",symbol:first.symbol,timeframe:first.timeframe,
          selected_variant:selected.id,split:discovery.split,costR:discovery.costR,stressedCostR:discovery.stressedCostR,
-         limitations:discovery.limitations,holdout_approved:true,promotion_blockers:["Paper trading prospectif : 30 trades et 14 jours minimum","Stress de coûts virtuels à 0,20R et validation par régime requis"]}
+         limitations:discovery.limitations,walk_forward:selected.walkForward,holdout_approved:true,promotion_blockers:["Paper trading prospectif : 30 trades et 14 jours minimum","Stress de coûts virtuels à 0,20R et validation par régime requis"]}
        }])});
        if(inserted?.[0]){strategies.push(inserted[0] as Strategy);createdStrategies++;}
       }
