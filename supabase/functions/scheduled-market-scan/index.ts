@@ -10,8 +10,8 @@ Deno.serve(async (req: Request) => {
  if(!base||!key)return Response.json({error:"Configuration absente"},{status:500});
  const headers={apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"};
  const rest=async(path:string,init:RequestInit={})=>{const r=await fetch(base+"/rest/v1/"+path,{...init,headers:{...headers,...(init.headers||{})}});const t=await r.text();if(!r.ok)throw new Error("DB "+r.status+" "+t.slice(0,250));return t?JSON.parse(t):null;};
- const lock=await rest("rpc/claim_deriv_scan",{method:"POST",body:"{}"});
- if(lock!==true)return Response.json({status:"skipped"},{status:202});
+ const leaseToken=await rest("rpc/claim_deriv_scan",{method:"POST",body:"{}"});
+ if(typeof leaseToken!=="string"||!leaseToken)return Response.json({status:"skipped",reason:"Un autre scan détient le verrou"},{status:202});
  const run=(await rest("deriv_scan_runs",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify([{status:"running",markets_total:0}])}))[0];
  const marketLimit=20;
  // Keep older-than-60-day requests below Deriv's separate 30/minute history bucket: only D1 is >60 days (20 requests per scan).
@@ -101,6 +101,8 @@ Deno.serve(async (req: Request) => {
     add("Donchian Breakout",v[k]>hi?"long":v[k]<lo?"short":null,["Cassure Donchian 20"]);
     const mom=v[k]-v[k-3];add("Momentum Expansion",mom>a*1.2?"long":mom< -a*1.2?"short":null,["Momentum > 1.2 ATR"]);
    }
+   const heartbeat=await rest("rpc/heartbeat_deriv_scan",{method:"POST",body:JSON.stringify({p_lease_token:leaseToken})});
+   if(heartbeat!==true)throw new Error("Lease Deriv perdu : arrêt du scan pour éviter une exécution concurrente.");
   }
   for(let i=0;i<candles.length;i+=200)await rest("deriv_market_candles?on_conflict=symbol,timeframe,candle_at",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify(candles.slice(i,i+200))});
   for(let i=0;i<signals.length;i+=100)await rest("deriv_strategy_candidates?on_conflict=scan_id,symbol,timeframe,strategy,candle_at",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify(signals.slice(i,i+100))});
@@ -113,5 +115,5 @@ Deno.serve(async (req: Request) => {
   await rest("deriv_scan_runs?started_at=lt."+encodeURIComponent(new Date(Date.now()-30*86400000).toISOString()),{method:"DELETE"});
   return Response.json({status,scan_id:run.id,markets_resolved:resolved.length,markets_skipped:uniqueMarkets.length-resolved.length,history_requests_ok:good,history_requests_failed:bad,evaluations:resolved.length*25,candidates:signals.length});
  } catch(e){await rest("deriv_scan_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status:"failed",completed_at:new Date().toISOString(),metadata:{error:String(e)}})}).catch(()=>{});await rest("autonomous_engine_state?engine_id=eq.DERIV",{method:"PATCH",body:JSON.stringify({status:"degraded",last_error:String(e),updated_at:new Date().toISOString()})}).catch(()=>{});return Response.json({error:String(e)},{status:500});}
- finally{ws.close();}
+ finally{await rest("rpc/release_deriv_scan",{method:"POST",body:JSON.stringify({p_lease_token:leaseToken})}).catch(()=>false);ws.close();}
 });
