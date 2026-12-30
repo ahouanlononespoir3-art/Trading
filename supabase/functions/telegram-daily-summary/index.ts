@@ -12,7 +12,10 @@ Deno.serve(async(req:Request)=>{
   const body=await response.text();if(!response.ok)throw new Error("DB "+response.status+" "+body.slice(0,200));
   return body?JSON.parse(body):null;
  };
- const now=new Date(),day=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate())).toISOString();
+ const now=new Date();
+ const localDate=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Porto-Novo",year:"numeric",month:"2-digit",day:"2-digit"}).format(now);
+ const [localYear,localMonth,localDay]=localDate.split("-").map(Number);
+ const day=new Date(Date.UTC(localYear,localMonth-1,localDay)-60*60*1000).toISOString();
  const results=[];
  for(const engineId of ["DERIV","QUANT_1"] as const){
   const [portfolio,open,closed,snapshot,state,strategies]=await Promise.all([
@@ -28,7 +31,7 @@ Deno.serve(async(req:Request)=>{
   const currency=p?.currency||s?.currency||"USD";
   const message=[
    "BILAN QUOTIDIEN · "+engineId,
-   "Date UTC : "+day.slice(0,10),
+   "Date locale (Bénin) : "+localDate,
    "État du moteur : "+(st?.status||"inconnu"),
    "Équité virtuelle : "+Number(s?.equity??(Number(p?.initial_capital||0)+Number(p?.realized_pnl||0))).toFixed(2)+" "+currency,
    "P/L réalisé aujourd'hui : "+dailyPnl.toFixed(2)+" "+currency,
@@ -42,8 +45,8 @@ Deno.serve(async(req:Request)=>{
    st?.last_error?"Dernière anomalie : "+String(st.last_error).slice(0,180):"Aucune anomalie récente signalée",
    "Simulation uniquement · aucun ordre réel."
   ].join("\n");
-  const notification=await sendTelegramNotification({engineId,eventType:"daily_summary",eventKey:day.slice(0,10),message});
+  const notification=await sendTelegramNotification({engineId,eventType:"daily_summary",eventKey:localDate,message});
   results.push({engine:engineId,notification,open_positions:open?.length||0,closed_today:closed?.length||0});
  }
- return Response.json({status:"completed",day_utc:day,results});
+ return Response.json({status:"completed",day_local:localDate,day_start_utc:day,results});
 });
