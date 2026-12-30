@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeCandleSeries } from "../src/lib/engine/candle-series";
+import { normalizeCandleSeries,firstIndexAfterTimestamp } from "../src/lib/engine/candle-series";
 const bars=(n:number,step=60,start=1_000_020)=>Array.from({length:n},(_,i)=>({epoch:start+i*step,open:100,high:102,low:99,close:101}));
 test("isolates indicator input after a multi-day data gap",()=>{
  const a=bars(60);a.push(...bars(60,60,1_000_020+60*60*24*4));
@@ -29,4 +29,12 @@ test("deduplicates identical timestamps but rejects conflicting duplicates",()=>
  assert.equal(r.valid,true);assert.equal(r.duplicateCount,1);
  const b=bars(120);b.push({...b[119],close:100.5});
  assert.equal(normalizeCandleSeries(b,60,b.at(-1)!.epoch+60).reason,"invalid");
+});
+
+test("finds the first future candle in a sorted series with binary search",()=>{
+ const series=[1000,1060,1120,1180,1240].map(epoch=>({candle_at:new Date(epoch*1000).toISOString()}));
+ assert.equal(firstIndexAfterTimestamp(series,new Date(1060*1000).toISOString()),2);
+ assert.equal(firstIndexAfterTimestamp(series,new Date(900*1000).toISOString()),0);
+ assert.equal(firstIndexAfterTimestamp(series,new Date(1300*1000).toISOString()),series.length);
+ assert.equal(firstIndexAfterTimestamp(series,"invalid"),series.length);
 });
