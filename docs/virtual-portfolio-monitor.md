@@ -2,21 +2,26 @@
 
 ## Exécution en arrière-plan
 - Supabase Cron exécute `virtual-portfolio-monitor` chaque minute, navigateur fermé ou non.
-- Le secret de worker existant est lu dans Supabase Vault; il n'est pas envoyé au navigateur.
-- Le moniteur lit les positions ouvertes des deux moteurs séparément.
-- Les ticks Deriv doivent être positifs, récents (15 secondes maximum) et horodatés correctement.
-- Les P/L flottants sont mis à jour à partir des cours réels.
-- Une position qui atteint TP ou SL est clôturée par une RPC atomique; le P/L est enregistré une seule fois.
+- Le secret worker est lu dans Supabase Vault et n'est jamais envoyé au navigateur.
+- Le moniteur traite DERIV et QUANT 1 séparément, valide les ticks Deriv (positifs, récents de 15 secondes maximum), actualise les P/L flottants et ferme les positions TP/SL par RPC atomique.
+- Un snapshot d'equity, de peak equity, de drawdown, de risque ouvert et de nombre de positions est enregistré pour chaque moteur.
+- Les snapshots périmés (plus de cinq minutes) bloquent les nouvelles allocations.
+- Les ouvertures, clôtures, incidents et rétablissements alimentent l'outbox Telegram. Les envois sont idempotents et réessayés avec un nombre d'essais borné.
 
-## Entrée automatique au portefeuille
-- Un signal doit d'abord être confirmé par un worker de gouvernance et inscrit dans `engine_confirmed_signals`.
-- `allocate_confirmed_virtual_signals` traite les signaux confirmés en attente et évite les doublons.
-- Le budget par position est plafonné à 0,5 % de l'equity; le risque ouvert cumulé est plafonné à 2 %.
-- La taille est exprimée en unités virtuelles normalisées: `quantity × distance au stop = budget de risque`, avec `point_value = 1`. Ce ne sont pas des tailles de contrat Deriv.
-- Si le plafond de risque est atteint, le signal confirmé reste en attente jusqu'à ce qu'une allocation devienne possible. Les signaux expirés ne sont pas ouverts.
-- DERIV et QUANT 1 ont des portefeuilles, des signaux et des plafonds séparés.
+## Allocation adaptative par moteur
+- Un signal doit être confirmé et inscrit dans `engine_confirmed_signals` par la gouvernance.
+- `allocate_confirmed_virtual_signals` vérifie de nouveau que la version de stratégie est active et que son paper trading possède au moins 30 trades, une expectancy positive, un profit factor suffisant, une qualité de données propre et un stress de coûts virtuels validé.
+- Chaque moteur possède son propre objet `autonomous_engine_state.settings.risk` : `max_risk_per_position_pct`, `max_aggregate_open_risk_pct` et `max_open_positions`. Les limites sont plafonnées côté serveur ; l'interface ne fixe pas la taille.
+- Le budget est réduit par la qualité statistique de la stratégie et par le drawdown du portefeuille. À 10 % de drawdown observé, les nouvelles allocations sont bloquées. Le plafond global est vérifié avant chaque ouverture.
+- Une seule position ouverte par marché et par moteur est autorisée ; le nombre total de positions est limité.
+- Les signaux invalides, dupliqués ou refusés par le gestionnaire de risque sont explicitement marqués `SKIPPED_INVALID`, `SKIPPED_DUPLICATE` ou `SKIPPED_RISK`. Les signaux expirés ne sont pas ouverts.
+- Le portefeuille est exprimé en unités virtuelles normalisées : `quantity × distance au stop × point_value = budget de risque`. Le `point_value` actuel est un multiplicateur de simulation, pas un contrat Deriv vérifié.
+
+## Devises
+- Les trois devises permises sont XOF, EUR et USD.
+- Le changement de devise utilise un taux Frankfurter/ECB daté pour USD/EUR et la parité fixe de 655,957 XOF pour 1 EUR.
+- La conversion est atomique et couvre capital initial, P/L, budgets de risque, point value, positions et snapshots d'equity. Le taux, sa source et sa date sont historisés.
+- Un taux de plus de sept jours est refusé. Le taux de référence ne représente pas les frais ou spreads d'une banque.
 
 ## Limites honnêtes
-Le scanner DERIV actuel produit des candidats, pas des signaux confirmés. Le worker QUANT 1 produit des lignes `RESEARCH_ONLY`. Aucun de ces candidats n'est automatiquement promu. Le mécanisme de confirmation et d'allocation est prêt à recevoir un signal approuvé, mais le producteur de confirmation doit encore satisfaire les tests de découverte, validation, holdout, walk-forward et paper trading de 14 jours.
-
-Aucun ordre réel n'est envoyé.
+Le modèle d'exécution est un stress virtuel conservateur à 0,20R, appliqué aux trades paper. Il ne constitue pas une mesure de slippage réel chez Deriv. Aucune taille de contrat ou valeur de point réelle n'est revendiquée. Aucun ordre réel n'est envoyé.
