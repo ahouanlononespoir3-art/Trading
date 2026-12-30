@@ -8,6 +8,7 @@ as $function$
   left join public.autonomous_strategies s on s.id=o.strategy_id and s.engine_id=o.engine_id
   where o.engine_id in ('DERIV','QUANT_1') and o.outcome in ('TP','SL')
    and o.data_quality='PASS' and o.result_r is not null
+   and ((o.engine_id='DERIV' and private.is_virtual_portfolio_owner('DERIV')) or (o.engine_id='QUANT_1' and private.is_virtual_portfolio_owner('QUANT_1')))
  ), curve as (
   select r.*,sum(r.result_r) over(partition by r.engine_id,r.strategy_id,r.symbol,r.timeframe,r.market_regime order by r.candidate_at rows unbounded preceding) as equity_r
   from resolved r
@@ -33,4 +34,5 @@ as $function$
  ) order by symbol,strategy_key,timeframe,market_regime,engine_id),'[]'::jsonb) from stats;
 $function$;
 revoke all on function public.get_public_engine_market_performance() from public;
-grant execute on function public.get_public_engine_market_performance() to anon,authenticated;
+revoke all on function public.get_public_engine_market_performance() from anon;
+grant execute on function public.get_public_engine_market_performance() to authenticated;
