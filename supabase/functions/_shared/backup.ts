@@ -61,7 +61,7 @@ export async function upsertTablePages(base:string,key:string,table:string,confl
  return restored;
 }
 export function isValidBackup(value:any):boolean{
- return !!value&&value.format===BACKUP_FORMAT&&typeof value.created_at==="string"&&
+ return !!value&&value.format===BACKUP_FORMAT&&typeof value.created_at==="string"&&Number.isFinite(Date.parse(value.created_at))&&
   !!value.tables&&typeof value.tables==="object"&&!Array.isArray(value.tables)&&
   Object.keys(value.tables).every(name=>BACKUP_TABLES.some(t=>t.name===name))&&
   Object.values(value.tables).every(rows=>Array.isArray(rows));
