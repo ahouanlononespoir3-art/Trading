@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { BACKUP_FORMAT,BACKUP_TABLES,fetchTablePages,gzip,sha256Hex } from "../_shared/backup.ts";
+import { BACKUP_FORMAT,BACKUP_TABLES,fetchTablePages,gzip,sha256Hex,toArrayBuffer } from "../_shared/backup.ts";
 Deno.serve(async(req:Request)=>{
  if(req.method!=="POST")return Response.json({error:"POST requis"},{status:405});
  const base=Deno.env.get("SUPABASE_URL")||"",key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
