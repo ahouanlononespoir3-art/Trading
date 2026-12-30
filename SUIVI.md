@@ -41,6 +41,14 @@ Dernière mise à jour : 2026-12-30 (UTC)
 8. La sauvegarde applicative ne remplace pas les sauvegardes natives Supabase : elle n'inclut pas le schéma SQL, les utilisateurs Auth, les secrets Edge ni l'historique OHLC complet. La restauration applicative est une fusion/upsert et ne supprime pas les lignes plus récentes.
 9. Le RPC de portefeuille doit être accessible uniquement au propriétaire authentifié ; le flux public ne reçoit que les champs nécessaires des signaux confirmés et non expirés.
 
+## Incidents observés sur l'environnement live et corrections préparées
+- Le worker DERIV de découverte échouait car l'ancien code interrogeait \`deriv_strategy_candidates.strategy_key\`, colonne inexistante : le code de branche utilise désormais \`strategy\` pour DERIV et \`strategy_key\` pour QUANT 1.
+- Le worker de validation de stratégies dépassait la limite CPU en retraitant trop de stratégies/candles : traitement en lots (stratégies actives et en revue), limites par lot, lecture paginée des preuves et recherche binaire des bougies futures dans des séries déjà triées.
+- Le scan DERIV comptabilisait les séries trop courtes ou non contiguës comme des échecs moteur. Les skips de qualité restent désormais visibles dans les métadonnées mais ne dégradent pas le moteur à eux seuls ; le seuil d'échec critique est fixé à 10 % des tâches.
+- Le watchdog compare désormais les tâches échouées au nombre total de tâches, conserve l'état running pendant un cycle sain et évite de dégrader un moteur pour quelques séries isolées.
+- Les logs QUANT live montrent des séries WLD insuffisamment contiguës ; le code de branche traite ce cas comme une absence de données suffisantes, pas comme une exception fatale.
+- Ces corrections sont dans la branche de préparation et ne sont pas encore actives sur la base/projet de production.
+
 ## Blocages et dépendances externes
 - Les migrations de la branche ne sont pas encore appliquées à la base de production ; aucune vérification live des nouvelles tables/fonctions n'est donc possible sans déploiement autorisé. L'audit Supabase a aussi détecté que le schéma live conserve encore l'ancien RPC portefeuille exécutable par anon et les anciens RPC internes ; la migration de durcissement 17400 corrige ces accès, mais la correction ne sera effective en production qu'après livraison autorisée.
 - La configuration Supabase Auth « leaked password protection » est désactivée dans l'environnement actuellement audité.
