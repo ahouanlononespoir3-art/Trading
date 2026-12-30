@@ -209,3 +209,7 @@ grant execute on function public.get_public_engine_market_performance() to authe
 revoke all on function public.get_latest_deriv_candidates(integer) from public,anon,authenticated;
 revoke all on function public.get_latest_quant1_candidates(integer) from public,anon,authenticated;
 revoke all on function public.get_latest_deriv_scan() from public,anon,authenticated;
+
+grant execute on function public.get_latest_deriv_candidates(integer) to service_role;
+grant execute on function public.get_latest_quant1_candidates(integer) to service_role;
+grant execute on function public.get_latest_deriv_scan() to service_role;
