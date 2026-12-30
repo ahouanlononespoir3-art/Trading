@@ -114,7 +114,7 @@ Deno.serve(async (req: Request) => {
       if (hitTp && hitSl) { stale++; continue; }
       if (hitTp || hitSl) {
         const reason = hitTp ? "TP" : "SL";
-        const target = hitTp ? Number(position.take_profit) : Number(position.stop_loss);
+        const target = hitTp ? Number(position.take_profit) : quote.price;
         const result = await rest("rpc/close_virtual_position", {
           method: "POST",
           body: JSON.stringify({
