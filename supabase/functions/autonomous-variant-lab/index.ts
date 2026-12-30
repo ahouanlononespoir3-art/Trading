@@ -35,6 +35,7 @@ Deno.serve(async(req:Request)=>{
  const quantRuns=await rest("autonomous_research_runs?engine_id=eq.QUANT_1&status=eq.completed&select=id&order=started_at.desc&limit=1") as {id:string}[];
  runIds.DERIV=derivRuns[0]?.id||null;runIds.QUANT_1=quantRuns[0]?.id||null;
  const runId=crypto.randomUUID(),now=Date.now(),results:any[]=[];
+ await rest("autonomous_strategy_variant_runs?created_at=lt."+encodeURIComponent(new Date(now-180*24*60*60*1000).toISOString()),{method:"DELETE",headers:{Prefer:"return=minimal"}});
  for(const source of ENGINES){
   let createdStrategies=0,variantRecords=0,candidatesCreated=0,staleSeries=0,errors=0;
   const lastRuns=await rest("autonomous_strategy_variant_runs?engine_id=eq."+source.engine+"&select=symbol,timeframe,created_at&order=created_at.desc&limit=5000") as {symbol:string;timeframe:string;created_at:string}[];
