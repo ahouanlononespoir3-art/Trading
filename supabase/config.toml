@@ -24,3 +24,9 @@ verify_jwt = false
 
 [functions.autonomous-variant-lab]
 verify_jwt = false
+
+[functions.trading-backup]
+verify_jwt = false
+
+[functions.trading-restore]
+verify_jwt = false
