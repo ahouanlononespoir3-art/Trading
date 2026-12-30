@@ -12,7 +12,7 @@ Deno.serve(async(req:Request)=>{
   const body=await response.text();if(!response.ok)throw new Error("REST "+response.status+": "+body.slice(0,220));return body?JSON.parse(body):null;
  };
  const now=new Date(),cutoff=new Date(now.getTime()-180*24*60*60*1000).toISOString();
- const tables:Record<string,any[]>={},rowCounts:Record<string,number>={};
+ const tables:Record<string,any[]>={},rowCounts:Record<string,number>={};let uploadedPath="";
  try{
   for(const spec of BACKUP_TABLES){
    const rows=await fetchTablePages(base,key,spec.name,spec.order,spec.filter||null,cutoff);
@@ -22,7 +22,7 @@ Deno.serve(async(req:Request)=>{
    note:"Application-state backup only. Supabase schema, Auth users, Edge secrets and market candles require native Supabase backups or re-collection.",
    tables};
   const raw=new TextEncoder().encode(JSON.stringify(payload)),compressed=await gzip(raw),checksum=await sha256Hex(raw);
-  const objectPath="daily/"+now.toISOString().replace(/[:.]/g,"-")+"-"+crypto.randomUUID()+".json.gz";
+  const objectPath="daily/"+now.toISOString().replace(/[:.]/g,"-")+"-"+crypto.randomUUID()+".json.gz";uploadedPath=objectPath;
   const upload=await fetch(base+"/storage/v1/object/trading-backups/"+objectPath,{method:"POST",
    headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/gzip","x-upsert":"true"},body:compressed});
   const uploadBody=await upload.text();if(!upload.ok)throw new Error("Storage upload "+upload.status+": "+uploadBody.slice(0,200));
@@ -40,6 +40,7 @@ Deno.serve(async(req:Request)=>{
    sha256:checksum,row_counts:rowCounts,expired_backups_deleted:deleted,retention_days:30});
  }catch(error){
   const message=String(error).slice(0,400);
+  if(uploadedPath){try{await fetch(base+"/storage/v1/object/trading-backups/"+uploadedPath,{method:"DELETE",headers:{apikey:key,Authorization:"Bearer "+key}});}catch{}}
   try{
    await rest("trading_backup_manifests",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify([{
     object_path:"failed/"+new Date().toISOString().replace(/[:.]/g,"-")+"-"+crypto.randomUUID()+".json.gz",
