@@ -34,7 +34,7 @@ Deno.serve(async(req:Request)=>{
   let deleted=0;
   for(const item of expired){
    const remove=await fetch(base+"/storage/v1/object/trading-backups/"+item.object_path,{method:"DELETE",headers:{apikey:key,Authorization:"Bearer "+key}});
-   if(remove.ok){await rest("trading_backup_manifests?id=eq."+item.id,{method:"DELETE"});deleted++;}
+   if(remove.ok||remove.status===404){await rest("trading_backup_manifests?id=eq."+item.id,{method:"DELETE"});deleted++;}
   }
   return Response.json({status:"completed",backup_id:manifest.id,created_at:now.toISOString(),compressed_bytes:compressed.byteLength,
    sha256:checksum,row_counts:rowCounts,expired_backups_deleted:deleted,retention_days:30});
