@@ -39,7 +39,6 @@ export function normalizeCandleSeries(input:CandleBar[],timeframeSeconds:number,
  }
  if(candles.length<minimumCandles)return {...empty("insufficient",invalid.length),candles,duplicateCount};
  const last=candles[candles.length-1].epoch;
- const boundaryInvalidCount=invalid.length;
  const newest=candles[candles.length-1];
  if(nowEpoch-(newest.epoch+timeframeSeconds)>timeframeSeconds*maximumAgeIntervals)return {...empty("stale",invalid.length),candles,duplicateCount,boundaryInvalidCount:invalid.length};
  let gapCount=0;
