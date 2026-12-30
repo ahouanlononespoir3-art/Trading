@@ -68,7 +68,7 @@ Deno.serve(async(req:Request)=>{
      const e20=ema(closes,20),e50=ema(closes,50),vol=atr(analysisCandles);
      if(!finite(vol)||Math.abs(quote-closes[last])>vol*.25)continue;
      const swing=analysisCandles.slice(-21,-1),swingLow=Math.min(...swing.map(x=>x.low)),swingHigh=Math.max(...swing.map(x=>x.high));
-     const candidates:Array<{strategy_key:string;direction:"BUY"|"SELL";rationale:string[]}>=[];
+     const candidates:Array<{strategy_key:string;direction:"BUY"|"SELL";rationale:string[];risk?:number;rewardRisk?:number}>=[];
      if(trendUp&&e20[last]>e50[last]&&closes[previous]<=e20[previous]&&closes[last]>e20[last]&&analysisCandles[last].low<=e20[last])candidates.push({strategy_key:"ema20_50_pullback_v1",direction:"BUY",rationale:["EMA20 au-dessus EMA50","Pullback et clôture au-dessus EMA20"]});
      if(trendDown&&e20[last]<e50[last]&&closes[previous]>=e20[previous]&&closes[last]<e20[last]&&analysisCandles[last].high>=e20[last])candidates.push({strategy_key:"ema20_50_pullback_v1",direction:"SELL",rationale:["EMA20 sous EMA50","Pullback et clôture sous EMA20"]});
      const momentum=closes[last]-closes[Math.max(0,last-3)];
