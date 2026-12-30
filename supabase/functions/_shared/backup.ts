@@ -6,8 +6,11 @@ export const BACKUP_TABLES:BackupTableSpec[]=[
  {name:"virtual_portfolio_equity_snapshots",conflict:"engine_id,captured_minute",order:"captured_minute.asc,engine_id.asc",filter:"captured_minute=gte.",days:7},
  {name:"virtual_portfolio_currency_events",conflict:"engine_id,converted_at",order:"converted_at.asc,engine_id.asc"},
  {name:"autonomous_strategies",conflict:"id",order:"id.asc"},
+ {name:"autonomous_model_versions",conflict:"id",order:"engine_id.asc,model_key.asc,version.asc"},
  {name:"engine_confirmed_signals",conflict:"engine_id,signal_key",order:"confirmed_at.asc,engine_id.asc,signal_key.asc"},
  {name:"autonomous_research_runs",conflict:"id",order:"id.asc",filter:"started_at=gte."},
+ {name:"autonomous_research_events",conflict:"id",order:"created_at.asc,id.asc",filter:"created_at=gte.",days:365},
+ {name:"autonomous_strategy_observations",conflict:"id",order:"created_at.asc,id.asc",filter:"created_at=gte.",days:365},
  {name:"deriv_scan_runs",conflict:"id",order:"id.asc",filter:"started_at=gte."},
  {name:"virtual_positions",conflict:"engine_id,signal_id",order:"opened_at.asc,engine_id.asc,signal_id.asc"},
  {name:"autonomous_strategy_paper_trades",conflict:"id",order:"id.asc"},
@@ -16,8 +19,8 @@ export const BACKUP_TABLES:BackupTableSpec[]=[
  {name:"telegram_notification_events",conflict:"id",order:"id.asc",filter:"created_at=gte.",days:90}
 ];
 export const RESTORE_ORDER=[
- "autonomous_engine_state","virtual_portfolios","virtual_portfolio_equity_snapshots","virtual_portfolio_currency_events","autonomous_strategies","engine_confirmed_signals",
- "autonomous_research_runs","deriv_scan_runs","virtual_positions","autonomous_strategy_paper_trades","autonomous_strategy_variant_runs","autonomous_engine_incidents","telegram_notification_events"
+ "autonomous_engine_state","virtual_portfolios","virtual_portfolio_equity_snapshots","virtual_portfolio_currency_events","autonomous_strategies","autonomous_model_versions","engine_confirmed_signals",
+ "autonomous_research_runs","deriv_scan_runs","autonomous_research_events","autonomous_strategy_observations","virtual_positions","autonomous_strategy_paper_trades","autonomous_strategy_variant_runs","autonomous_engine_incidents","telegram_notification_events"
 ];
 export function toArrayBuffer(bytes:Uint8Array):ArrayBuffer{
  const copy=new Uint8Array(bytes.byteLength);
