@@ -7,7 +7,7 @@ export type DiscoveryMetrics = {
 };
 export type DiscoveredStrategy = {
   id: string; family: DiscoveryFamily; parameters: Record<string, number>;
-  discovery: DiscoveryMetrics; validation: DiscoveryMetrics;
+  discovery: DiscoveryMetrics; validation: DiscoveryMetrics; walkForward: DiscoveryMetrics[];
   holdout: DiscoveryMetrics; stressedHoldout: DiscoveryMetrics;
   approved: boolean; rejectionReasons: string[];
 };
@@ -142,19 +142,26 @@ export function discoverStrategies(input: {symbol:string;timeframeSeconds:number
   for(const period of [7,14]) indicators.set("rsi"+period,rsi(closes,period));
   indicators.set("atr",atr(candles));
   const specs=buildSpecs();
+  const walkForwardMinimum=Math.max(5,Math.floor(minimumTrades*.6));
   const evaluated=specs.map(spec=>{
     const discovery=simulate(spec,candles,indicators,0,discoveryEnd,costR);
     const validation=simulate(spec,candles,indicators,discoveryEnd,validationEnd,costR);
-    return {spec,discovery,validation};
-  }).filter(v=>passes(v.discovery,minimumTrades)&&passes(v.validation,minimumTrades))
+    const walkForward=[
+      simulate(spec,candles,indicators,0,Math.floor(candles.length*.2),costR),
+      simulate(spec,candles,indicators,Math.floor(candles.length*.2),Math.floor(candles.length*.4),costR),
+      simulate(spec,candles,indicators,Math.floor(candles.length*.4),discoveryEnd,costR)
+    ];
+    const walkForwardPasses=walkForward.filter(m=>passes(m,walkForwardMinimum)).length;
+    return {spec,discovery,validation,walkForward,walkForwardPasses};
+  }).filter(v=>passes(v.discovery,minimumTrades)&&passes(v.validation,minimumTrades)&&v.walkForwardPasses>=2)
     .sort((a,b)=>(b.validation.expectancyR??-Infinity)-(a.validation.expectancyR??-Infinity)||(b.validation.netR-a.validation.netR));
-  const leaderboard:DiscoveredStrategy[]=evaluated.slice(0,5).map(({spec,discovery,validation})=>{
+  const leaderboard:DiscoveredStrategy[]=evaluated.slice(0,5).map(({spec,discovery,validation,walkForward})=>{
     const holdout=simulate(spec,candles,indicators,validationEnd,candles.length,costR);
     const stressedHoldout=simulate(spec,candles,indicators,validationEnd,candles.length,costR*1.5+0.02);
     const reasons:string[]=[];
     if(!passes(holdout,minimumTrades))reasons.push("Le test final indépendant ne satisfait pas les seuils de rentabilité nette et de robustesse.");
     if(!passes(stressedHoldout,minimumTrades))reasons.push("La stratégie échoue au test final avec coûts majorés.");
-    return {id:spec.id,family:spec.family,parameters:spec.parameters,discovery,validation,holdout,stressedHoldout,approved:reasons.length===0,rejectionReasons:reasons};
+    return {id:spec.id,family:spec.family,parameters:spec.parameters,discovery,validation,walkForward,holdout,stressedHoldout,approved:reasons.length===0,rejectionReasons:reasons};
   });
   const selected=leaderboard.find(v=>v.approved)??null;
   return {...base,status:"COMPLETED",candidatesEvaluated:specs.length,candidatesSurvivingValidation:evaluated.length,selected,leaderboard};
