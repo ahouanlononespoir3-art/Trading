@@ -133,14 +133,14 @@ Deno.serve(async(req:Request)=>{
       await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({updated_at:new Date().toISOString()})});
     }
     if((strategyStatus==="paper"||strategyStatus==="active")&&paperStartedAt){
-      const paperCandidates=uniqueCandidates.filter(c=>norm(String((c as any)[source.key]||""))===strategy.strategy_key&&Date.parse(c.created_at)>Date.parse(paperStartedAt!));
+      const paperCandidates=uniqueCandidates.filter(c=>norm(String((c as any)[source.key]||""))===strategy.strategy_key&&Date.parse(c.created_at)>Date.parse(paperStartedAt!)).slice(0,200);
       const newPaper:Observation[]=paperCandidates.map(c=>{const o=resolve(c,candleMap.get(c.symbol+"|"+c.timeframe)||[]);o.engine_id=source.engine;o.strategy_id=id;o.source_table=source.table;return o;});
       for(let pi=0;pi<newPaper.length;pi+=200){
         const batch=newPaper.slice(pi,pi+200).map(o=>({...o,outcome:o.outcome,result_r:o.result_r}));
         await rest("autonomous_strategy_paper_trades?on_conflict=engine_id,strategy_id,symbol,timeframe,candidate_at",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify(batch)});
       }
       const paperRows=await fetchAll("autonomous_strategy_paper_trades?strategy_id=eq."+id+"&select=id,engine_id,strategy_id,source_table,source_candidate_id,symbol,timeframe,direction,entry,stop_loss,take_profit,candidate_at,outcome,result_r,bars_to_resolution,resolved_at,data_quality,market_regime,regime_confidence,regime_metrics&order=candidate_at.asc",500,2000) as any[];
-      for(const pending of paperRows.filter(p=>p.outcome==="PENDING")){
+      for(const pending of paperRows.filter(p=>p.outcome==="PENDING").slice(0,100)){
         const c:Candidate={id:pending.source_candidate_id,symbol:pending.symbol,market_name:pending.symbol,timeframe:pending.timeframe,direction:pending.direction,entry:pending.entry,stop_loss:pending.stop_loss,take_profit:pending.take_profit,candle_at:pending.candidate_at,created_at:pending.candidate_at,market_regime:pending.market_regime,regime_confidence:pending.regime_confidence,regime_metrics:pending.regime_metrics};
         const o=resolve(c,candleMap.get(pending.symbol+"|"+pending.timeframe)||[]);
         if(o.outcome!=="PENDING"||o.data_quality!=="PASS"){
@@ -176,7 +176,7 @@ Deno.serve(async(req:Request)=>{
     if(strategyStatus==="active"&&activationAt){
       await sendTelegramNotification({engineId:source.engine,eventType:"strategy_activated",eventKey:id+":"+activationAt,message:"STRATÉGIE ACTIVÉE · "+source.engine+"\nStratégie : "+strategy.strategy_key+" v"+strategy.version+"\nActivation : "+activationAt+"\nLe moteur reste en simulation virtuelle uniquement."});
       const frameSeconds:Record<string,number>={M1:60,M15:900,H1:3600,H4:14400,D1:86400};
-      const liveCandidates=candidates.filter(c=>norm(String((c as any)[source.key]||""))===strategy.strategy_key&&Date.parse(c.created_at)>Date.parse(activationAt!));
+      const liveCandidates=candidates.filter(c=>norm(String((c as any)[source.key]||""))===strategy.strategy_key&&Date.parse(c.created_at)>Date.parse(activationAt!)).slice(0,100);
       let confirmed=0;
       for(const c of liveCandidates){
         const seconds=frameSeconds[c.timeframe]||0,expires=Date.parse(c.candle_at)+seconds*3000;
