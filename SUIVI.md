@@ -67,10 +67,10 @@ Dernière mise à jour : 2026-12-30 12:08 UTC
 3. Activer « leaked password protection » dans **Supabase → Authentication → Security and Protection**.
 4. Vérifier le plan et la rétention des sauvegardes natives Supabase/PITR, puis prévoir un test de restauration isolé.
 5. Vérifier le template email OTP dans **Supabase → Authentication → Email Templates** pour confirmer l'envoi d'un code numérique.
-6. Si une simulation financière strictement équivalente à Deriv est souhaitée, préciser le type de contrat à modéliser (CFD/MT5, Multipliers ou options Rise/Fall) ; à défaut, le simulateur reste en unités normalisées et aucune équivalence monétaire Deriv n’est revendiquée.
+6. Si une simulation financière strictement équivalente à Deriv est souhaitée, préciser le type de contrat à modéliser (CFD/MT5, Multipliers ou options Rise/Fall) ; à défaut, le simulateur reste en unités normalisées et aucune équivalence monétaire Deriv n’est revendiquée.\n7. Fournir à nouveau le cahier des charges intégral des 11 phases (PDF/DOCX/MD/TXT) : aucune pièce jointe correspondante n'est accessible dans la conversation ni retrouvée dans la bibliothèque ; la portée exacte ne peut pas être certifiée sans ce document.
 
 ## Prochaine action technique
-Terminer l'audit des migrations et fonctions, vérifier la cohérence des fonctions Edge et du runtime live, puis exécuter les tests d'intégration externes. Ne pas merger et ne pas déployer en production avant l'autorisation explicite. Les nouveaux tests de recherche binaire OHLC, sauvegarde/restauration, correction du segment OHLC post-gap et les contrôles de navigation/état moteur sont validés par la CI 52738485329 (161/161 tests moteur, 16/16 Python, Deno et build Next.js).
+Terminer l'audit des migrations et fonctions, vérifier la cohérence des fonctions Edge et du runtime live, puis exécuter les tests d'intégration externes. Ne pas merger et ne pas déployer en production avant l'autorisation explicite. Les nouveaux tests de recherche binaire OHLC, sauvegarde/restauration, correction du segment OHLC post-gap et les contrôles de navigation/état moteur sont validés par la CI 52746516239 (162/162 tests moteur, 16/16 Python, Deno et build Next.js).
 
 
 ## Audit phase 1 — contrôle direct du dépôt et de l'environnement (2026-12-30)
