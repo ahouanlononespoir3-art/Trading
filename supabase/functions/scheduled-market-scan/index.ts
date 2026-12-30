@@ -118,7 +118,7 @@ Deno.serve(async (req: Request) => {
      if(!allowed)continue;
      const up=variant.direction==="long",entry=tick.quote,risk=variant.risk;
      const stopLoss=up?entry-risk:entry+risk,takeProfit=up?entry+risk*variant.rewardRisk:entry-risk*variant.rewardRisk;
-     if(stopLoss<=0||takeProfit<=0||!Number.isFinite(stopLoss)||!Number.isFinite(takeProfit))continue;
+     if(risk<a*1.2||risk>a*3||stopLoss<=0||takeProfit<=0||!Number.isFinite(stopLoss)||!Number.isFinite(takeProfit))continue;
      signals.push({scan_id:run.id,symbol:m.symbol,market_name:m.name,timeframe:tf,strategy:strategy.strategy_key,direction:variant.direction,
       entry,stop_loss:stopLoss,take_profit:takeProfit,candle_at:new Date(currentCandleStart*1000).toISOString(),
       rationale:["Variante autonome "+String(strategy.parameters.variant_id),"Famille "+family,"Entrée au tick Deriv frais",
