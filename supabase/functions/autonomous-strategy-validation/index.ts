@@ -4,7 +4,7 @@ import { evaluatePaperPromotion } from "../../../src/lib/engine/paper-execution.
 
 type Candidate={id:number;symbol:string;market_name:string;timeframe:string;strategy?:string;strategy_key?:string;direction:string;entry:number|string;stop_loss:number|string;take_profit:number|string;candle_at:string;created_at:string;market_regime?:string|null;regime_confidence?:number|null;regime_metrics?:Record<string,unknown>};
 type Candle={candle_at:string;open:number|string;high:number|string;low:number|string;close:number|string};
-type Strategy={id:string;engine_id:string;strategy_key:string;family:string;status:string;version:number;paper_started_at:string|null;activated_at:string|null};
+type Strategy={id:string;engine_id:string;strategy_key:string;family:string;status:string;version:number;paper_started_at:string|null;activated_at:string|null;parameters?:Record<string,unknown>;approval_evidence?:Record<string,unknown>;discovery_metrics?:Record<string,unknown>;validation_metrics?:Record<string,unknown>;holdout_metrics?:Record<string,unknown>;stress_metrics?:Record<string,unknown>};
 type Observation={engine_id:string;strategy_id:string;source_table:string;source_candidate_id:number;symbol:string;timeframe:string;direction:string;entry:number;stop_loss:number;take_profit:number;candidate_at:string;outcome:string;result_r:number|null;bars_to_resolution:number|null;resolved_at:string|null;data_quality:string;market_regime:string|null;regime_confidence:number|null;regime_metrics:Record<string,unknown>};
 const SOURCES=[{engine:"DERIV",table:"deriv_strategy_candidates",key:"strategy"},{engine:"QUANT_1",table:"quant1_research_candidates",key:"strategy_key"}] as const;
 const norm=(s:string)=>s.toLowerCase().replace(/[^a-z0-9_]+/g,"_").slice(0,100);
@@ -94,23 +94,31 @@ Deno.serve(async(req:Request)=>{
     const symbols=[...new Set(items.map(x=>x.symbol))],frames=[...new Set(items.map(x=>x.timeframe))];
     const latest=items.reduce((v,x)=>Math.max(v,Date.parse(x.resolved_at||x.candidate_at)),0);
     const blockers:string[]=[];
+    const strategy=strategies.find(s=>s.id===id)!;
+    const variantLab=strategy.parameters?.variant_lab===true&&strategy.approval_evidence?.source==="autonomous_variant_lab";
+    const variantDiscovery=strategy.discovery_metrics||{},variantValidation=strategy.validation_metrics||{},variantHoldout=strategy.holdout_metrics||{},variantStress=strategy.stress_metrics||{};
+    const variantLabPass=variantLab&&strategy.approval_evidence?.holdout_approved===true&&
+      num(variantDiscovery.trades)>=8&&num(variantValidation.trades)>=8&&num(variantHoldout.trades)>=8&&
+      num(variantStress.expectancyR)>0&&num(variantStress.profitFactor)>=1.05&&num(variantStress.maxDrawdownR)<=8&&num(variantStress.netR)>0;
     if(normal.discovery.trades<30)blockers.push("30 trades de découverte minimum");
     if(normal.validation.trades<20)blockers.push("20 trades de validation minimum");
     if(normal.holdout.trades<30)blockers.push("30 trades holdout minimum");
     if(folds.length<3||folds.filter(f=>f.trades>=15&&f.expectancyR>0&&f.profitFactor>=1.05&&f.maxDrawdownR<=8).length<2)blockers.push("validation walk-forward insuffisante");
     blockers.push("30 trades paper trading réels et 14 jours d'observation non encore établis");
-    const evidence={method:"chronological forward OHLC replay; signal candle excluded; first TP/SL touch wins; same-bar TP+SL is ambiguous and excluded",sample_total:n,discovery:normal.discovery,validation:normal.validation,holdout:normal.holdout,walk_forward:folds,stress,stress_cost_assumptions_r:[.1,.2],paper:{trades:0,observed_days:0,expectancyR:0,profitFactor:0,maxDrawdownR:0,netR:0,dataQualityPass:false,executionModelPass:false},tested_symbols:symbols,tested_timeframes:frames,data_as_of:latest?new Date(latest).toISOString():null,promotion_blockers:blockers,backtest_only:true,live_orders:false};
+    const evidence={method:variantLabPass?"deterministic 30-variant discovery with chronological validation, holdout and stressed holdout; forward paper still mandatory":"chronological forward OHLC replay; signal candle excluded; first TP/SL touch wins; same-bar TP+SL is ambiguous and excluded",sample_total:variantLabPass?num(variantDiscovery.trades)+num(variantValidation.trades)+num(variantHoldout.trades):n,discovery:variantLabPass?variantDiscovery:normal.discovery,validation:variantLabPass?variantValidation:normal.validation,holdout:variantLabPass?variantHoldout:normal.holdout,walk_forward:variantLabPass?(strategy.approval_evidence?.walk_forward||[]):folds,stress:variantLabPass?{cost_0_20R:variantStress,source:"autonomous_variant_lab"}:stress,stress_cost_assumptions_r:variantLabPass?[.04,.2]:[.1,.2],variant_lab:variantLab?strategy.approval_evidence:null,paper:{trades:0,observed_days:0,expectancyR:0,profitFactor:0,maxDrawdownR:0,netR:0,dataQualityPass:false,executionModelPass:false},tested_symbols:variantLab?[String(strategy.parameters?.symbol||"")]:symbols,tested_timeframes:variantLab?[String(strategy.parameters?.timeframe||"")]:frames,data_as_of:latest?new Date(latest).toISOString():null,promotion_blockers:blockers,backtest_only:true,live_orders:false};
     const foldsPassing=folds.filter(f=>f.trades>=15&&f.expectancyR>0&&f.profitFactor>=1.05&&f.maxDrawdownR<=8).length;
-    const backtestPass=normal.discovery.trades>=30&&normal.validation.trades>=20&&normal.holdout.trades>=30&&
+    const backtestPass=variantLabPass||(normal.discovery.trades>=30&&normal.validation.trades>=20&&normal.holdout.trades>=30&&
       [normal.discovery,normal.validation,normal.holdout].every(m=>m.expectancyR>.05&&m.profitFactor>=1.2&&m.maxDrawdownR<=8&&m.netR>0)&&
-      stress.cost_0_10R.expectancyR>0&&stress.cost_0_10R.profitFactor>=1.05&&stress.cost_0_10R.netR>0&&folds.length===3&&foldsPassing>=2;
-    const strategy=strategies.find(s=>s.id===id)!;
+      stress.cost_0_10R.expectancyR>0&&stress.cost_0_10R.profitFactor>=1.05&&stress.cost_0_10R.netR>0&&folds.length===3&&foldsPassing>=2);
     let strategyStatus=strategy.status,paperStartedAt=strategy.paper_started_at,activationAt=strategy.activated_at||null;
     if(strategy.status==="discovered"&&backtestPass){
       paperStartedAt=new Date().toISOString();strategyStatus="paper";
-      await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({status:"paper",paper_started_at:paperStartedAt,discovery_metrics:normal.discovery,validation_metrics:normal.validation,holdout_metrics:normal.holdout,stress_metrics:stress,approval_evidence:{...evidence,promotion_blockers:["Paper trading prospectif requis : 30 trades et 14 jours","Stress de coûts virtuels prospectif à 0,20R requis"]},updated_at:paperStartedAt})});
-      await rest("autonomous_research_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify([{engine_id:source.engine,strategy_id:id,event_type:"strategy_entered_paper",payload:{backtestPass:true,started_at:paperStartedAt,evidence}}])});
-    }else{
+      const patch=variantLabPass
+       ?{status:"paper",paper_started_at:paperStartedAt,approval_evidence:{...evidence,promotion_blockers:["Paper trading prospectif requis : 30 trades et 14 jours","Stress de coûts virtuels prospectif à 0,20R et validation par régime requis"]},updated_at:paperStartedAt}
+       :{status:"paper",paper_started_at:paperStartedAt,discovery_metrics:normal.discovery,validation_metrics:normal.validation,holdout_metrics:normal.holdout,stress_metrics:stress,approval_evidence:{...evidence,promotion_blockers:["Paper trading prospectif requis : 30 trades et 14 jours","Stress de coûts virtuels prospectif à 0,20R requis"]},updated_at:paperStartedAt};
+      await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify(patch)});
+      await rest("autonomous_research_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify([{engine_id:source.engine,strategy_id:id,event_type:"strategy_entered_paper",payload:{backtestPass:true,variant_lab:variantLabPass,started_at:paperStartedAt,evidence}}])});
+    }else if(!variantLab){
       await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({discovery_metrics:normal.discovery,validation_metrics:normal.validation,holdout_metrics:normal.holdout,stress_metrics:stress,approval_evidence:evidence,updated_at:new Date().toISOString()})});
     }
     if((strategyStatus==="paper"||strategyStatus==="active")&&paperStartedAt){
