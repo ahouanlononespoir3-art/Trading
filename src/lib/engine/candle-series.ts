@@ -51,7 +51,7 @@ export function normalizeCandleSeries(input:CandleBar[],timeframeSeconds:number,
   if(delta>timeframeSeconds)gapCount+=Math.max(1,Math.round(delta/timeframeSeconds)-1);
  }
  let segmentStart=candles.length-1;
- while(segmentStart>0&&candles[segmentStart].epoch-candles[segmentStart-1].epoch===timeframeSeconds)segmentStart--;
+ while(segmentStart>0&&candles[segmentStart].epoch-candles[segmentStart-1].epoch<=Math.max(timeframeSeconds*2,72*60*60))segmentStart--;
  const analysisCandles=candles.slice(segmentStart);
  if(analysisCandles.length<minimumCandles)return {candles,analysisCandles,valid:false,reason:"insufficient_contiguous",gapCount,duplicateCount,invalidCount:invalid.length,boundaryInvalidCount};
  return {candles,analysisCandles,valid:true,reason:null,gapCount,duplicateCount,invalidCount:invalid.length,boundaryInvalidCount};
