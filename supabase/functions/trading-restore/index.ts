@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { BACKUP_TABLES,BACKUP_FORMAT,RESTORE_ORDER,gunzip,sha256Hex,isValidBackup,upsertTablePages } from "../_shared/backup.ts";
+import { BACKUP_TABLES,BACKUP_FORMAT,RESTORE_ORDER,gunzip,sha256Hex,isValidBackup,isValidBackupManifest,upsertTablePages } from "../_shared/backup.ts";
 Deno.serve(async(req:Request)=>{
  if(req.method!=="POST")return Response.json({error:"POST requis"},{status:405});
  const base=Deno.env.get("SUPABASE_URL")||"",key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"",restoreSecret=Deno.env.get("TRADING_RESTORE_CONFIRMATION_SECRET")||"";
@@ -11,12 +11,24 @@ Deno.serve(async(req:Request)=>{
   const response=await fetch(base+"/rest/v1/"+path,{...init,headers:{...headers,...(init.headers||{})},cache:"no-store"});
   const body=await response.text();if(!response.ok)throw new Error("REST "+response.status+": "+body.slice(0,220));return body?JSON.parse(body):null;
  };
- let backupId="",mode="dry_run",counts:Record<string,number>={},errors:string[]=[];
+ let backupId="",mode="dry_run",counts:Record<string,number>={},errors:string[]=[],manifestInDb=false;
  try{
   const body=await req.json();backupId=String(body.backup_id||"");mode=String(body.mode||"dry_run");
-  if(!backupId||!["dry_run","restore"].includes(mode))return Response.json({error:"backup_id et mode dry_run|restore requis"},{status:400});
-  const manifests=await rest("trading_backup_manifests?id=eq."+encodeURIComponent(backupId)+"&select=id,object_path,sha256,status,compressed_bytes&limit=1") as any[];
-  const manifest=manifests[0];if(!manifest||manifest.status!=="completed")return Response.json({error:"Sauvegarde introuvable ou incomplète"},{status:404});
+  if(!backupId||!["dry_run","restore"].includes(mode)|| (backupId!=="latest"&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(backupId)))return Response.json({error:"backup_id UUID|latest et mode dry_run|restore requis"},{status:400});
+  let manifest:any=null;
+  if(backupId==="latest"){
+   const sidecar=await fetch(base+"/storage/v1/object/authenticated/trading-backups/manifests/latest.json",{headers:{apikey:key,Authorization:"Bearer "+key},cache:"no-store"});
+   if(sidecar.ok)manifest=await sidecar.json();
+  }else{
+   const manifests=await rest("trading_backup_manifests?id=eq."+encodeURIComponent(backupId)+"&select=id,object_path,sha256,status,compressed_bytes,row_counts,created_at,retention_until&limit=1") as any[];
+   if(manifests[0]){manifest={...manifests[0],backup_id:manifests[0].id,format:BACKUP_FORMAT};manifestInDb=true;}
+   else{
+    const sidecar=await fetch(base+"/storage/v1/object/authenticated/trading-backups/manifests/"+backupId+".json",{headers:{apikey:key,Authorization:"Bearer "+key},cache:"no-store"});
+    if(sidecar.ok)manifest=await sidecar.json();
+   }
+  }
+  if(!isValidBackupManifest(manifest))return Response.json({error:"Sauvegarde introuvable, expirée ou manifeste invalide"},{status:404});
+  backupId=manifest.backup_id;
   const download=await fetch(base+"/storage/v1/object/authenticated/trading-backups/"+manifest.object_path,{headers:{apikey:key,Authorization:"Bearer "+key},cache:"no-store"});
   if(!download.ok)throw new Error("Storage download HTTP "+download.status);
   const compressed=new Uint8Array(await download.arrayBuffer());
@@ -31,7 +43,7 @@ Deno.serve(async(req:Request)=>{
    counts[spec.name]=payload.tables[spec.name].length;
   }
   if(mode==="dry_run"){
-   await rest("trading_backup_restore_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify([{backup_id:backupId,status:"dry_run",row_counts:counts,errors:[]}])});
+   await rest("trading_backup_restore_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify([{backup_id:manifestInDb?backupId:null,status:"dry_run",row_counts:counts,errors:[]}])});
    return Response.json({status:"dry_run",backup_id:backupId,created_at:payload.created_at,row_counts:counts,
     note:"Aucune donnée modifiée. Le mode restore fusionne les lignes par clé primaire sans supprimer les lignes plus récentes."});
   }
@@ -69,7 +81,7 @@ Deno.serve(async(req:Request)=>{
    }
   }catch(error){errors.push(String(error).slice(0,500));}
   const status=errors.length?"failed":"completed";
-  await rest("trading_backup_restore_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify([{backup_id:backupId,status,row_counts:restored,errors}])});
+  await rest("trading_backup_restore_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify([{backup_id:manifestInDb?backupId:null,status,row_counts:restored,errors}])});
   if(errors.length)return Response.json({status:"failed",backup_id:backupId,restored_rows:restored,errors,
    note:"Restauration fusionnée partielle ; relancer après correction est idempotent."},{status:500});
   return Response.json({status:"completed",backup_id:backupId,restored_rows:restored,
@@ -77,7 +89,7 @@ Deno.serve(async(req:Request)=>{
  }catch(error){
   errors.push(String(error).slice(0,500));
   if(backupId){
-   try{await rest("trading_backup_restore_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify([{backup_id:backupId,status:"failed",row_counts:counts,errors}])});}catch{}
+   try{await rest("trading_backup_restore_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify([{backup_id:manifestInDb?backupId:null,status:"failed",row_counts:counts,errors}])});}catch{}
   }
   return Response.json({status:"failed",error:String(error).slice(0,500)},{status:500});
  }
