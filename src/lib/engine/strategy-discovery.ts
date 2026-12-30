@@ -168,13 +168,13 @@ export function discoverStrategies(input: {symbol:string;timeframeSeconds:number
 }
 
 
-/** Generate the next-bar-open virtual candidate for a previously validated rule variant. */
-export function generateLatestDiscoverySignal(input:{
+/** Evaluate the latest closed candle; callers must supply a fresh live quote for virtual entry. */
+export function evaluateLatestDiscoverySignal(input:{
  family:DiscoveryFamily;parameters:Record<string,number|string>;candles:MarketCandle[];timeframeSeconds:number;
-}):{direction:"long"|"short";entry:number;stopLoss:number;takeProfit:number;candleAt:number;risk:number}|null{
+}):{direction:"long"|"short";risk:number;rewardRisk:number;signalCandleAt:number}|null{
  const {family,parameters,candles}=input;
  if(!validCandles(candles,input.timeframeSeconds))return null;
- const index=candles.length-2;
+ const index=candles.length-1;
  const closes=candles.map(v=>v.close),indicators=new Map<string,number[]>();
  for(const period of [5,8,12,20,30])indicators.set("ema"+period,ema(closes,period));
  for(const period of [7,14])indicators.set("rsi"+period,rsi(closes,period));
@@ -183,9 +183,7 @@ export function generateLatestDiscoverySignal(input:{
  const spec:Spec={id:"forward-"+family.toLowerCase(),family,parameters:numericParameters};
  const direction=signal(spec,index,candles,indicators);
  const risk=indicators.get("atr")![index]*Number(numericParameters.stopAtr||1.5);
- const entry=candles[index+1].open,rewardRisk=Number(numericParameters.rewardRisk||1.5);
- if(!direction||!Number.isFinite(risk)||risk<=0||!Number.isFinite(entry)||entry<=0||!Number.isFinite(rewardRisk)||rewardRisk<=0)return null;
- const stopLoss=entry-direction*risk,takeProfit=entry+direction*risk*rewardRisk;
- if(stopLoss<=0||takeProfit<=0)return null;
- return {direction:direction===1?"long":"short",entry,stopLoss,takeProfit,candleAt:candles[index].epoch,risk};
+ const rewardRisk=Number(numericParameters.rewardRisk||1.5);
+ if(!direction||!Number.isFinite(risk)||risk<=0||!Number.isFinite(rewardRisk)||rewardRisk<=0)return null;
+ return {direction:direction===1?"long":"short",risk,rewardRisk,signalCandleAt:candles[index].epoch};
 }
