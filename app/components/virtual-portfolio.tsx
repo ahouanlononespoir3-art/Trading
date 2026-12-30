@@ -2,7 +2,7 @@
 import {useCallback,useEffect,useMemo,useState} from "react";
 import "./virtual-portfolio.css";
 type Engine="DERIV"|"QUANT_1";
-type Position={id:string;symbol:string;side:"BUY"|"SELL";entry:number;stop_loss:number;take_profit:number;current_price:number;quantity:number;point_value:number;floating_pnl:number;realized_pnl:number|null;status:string;opened_at:string;closed_at:string|null;close_price:number|null;close_reason:string|null};
+type Position={id:string;symbol:string;side:"BUY"|"SELL";entry:number;stop_loss:number;take_profit:number;current_price:number;exposure_value:number;risk_to_stop:number;floating_pnl:number;realized_pnl:number|null;status:string;opened_at:string;closed_at:string|null;close_price:number|null;close_reason:string|null};
 type Portfolio={engine_id:Engine;initial_capital:number;currency:"XOF"|"EUR"|"USD";realized_pnl:number;updated_at:string};
 const num=(x:any)=>Number(x??0);
 const money=(x:number,c:string)=>new Intl.NumberFormat("fr-FR",{style:"currency",currency:c,maximumFractionDigits:c==="XOF"?0:2}).format(Number.isFinite(x)?x:0);
@@ -13,13 +13,13 @@ export default function VirtualPortfolio({engineId,view="active"}:{engineId:Engi
  useEffect(()=>{void load();const t=setInterval(()=>void load(),30000);return()=>clearInterval(t)},[load]);
  const open=useMemo(()=>positions.filter(p=>p.status==="OPEN"),[positions]),closed=useMemo(()=>positions.filter(p=>p.status==="CLOSED_TP"||p.status==="CLOSED_SL"),[positions]);
  const floating=open.reduce((s,p)=>s+num(p.floating_pnl),0),realized=num(portfolio?.realized_pnl),equity=num(portfolio?.initial_capital)+realized+floating;
- const exposure=open.reduce((s,p)=>s+Math.abs(num(p.entry)*num(p.quantity)*num(p.point_value)),0);
+ const exposure=open.reduce((s,p)=>s+num(p.exposure_value),0);
  const today=new Date().toLocaleDateString("en-CA");
  const realizedToday=closed.filter(p=>p.closed_at&&new Date(p.closed_at).toLocaleDateString("en-CA")===today).reduce((s,p)=>s+num(p.realized_pnl),0);
  const dailyLoss=Math.max(0,-(Math.min(0,realizedToday)+Math.min(0,floating)));
  const dailyLossPct=equity>0?dailyLoss/equity*100:0;
  const drawdownPct=useMemo(()=>{const initial=num(portfolio?.initial_capital);if(initial<=0)return 0;let curve=initial,peak=initial,maxDrawdown=0;const chronological=[...closed].filter(p=>p.closed_at).sort((a,b)=>Date.parse(a.closed_at!)-Date.parse(b.closed_at!));for(const position of chronological){curve+=num(position.realized_pnl);peak=Math.max(peak,curve);maxDrawdown=Math.max(maxDrawdown,(peak-curve)/Math.max(peak,1)*100);}peak=Math.max(peak,equity);maxDrawdown=Math.max(maxDrawdown,(peak-equity)/Math.max(peak,1)*100);return maxDrawdown;},[portfolio?.initial_capital,closed,equity]);
- const openRisk=open.reduce((s,p)=>s+Math.abs(num(p.entry)-num(p.stop_loss))*num(p.quantity)*num(p.point_value),0);
+ const openRisk=open.reduce((s,p)=>s+num(p.risk_to_stop),0);
  const riskUsePct=equity>0?openRisk/equity*100:0;
  const chronological=useMemo(()=>[...closed].filter(p=>p.closed_at).sort((a,b)=>Date.parse(a.closed_at!)-Date.parse(b.closed_at!)),[closed]);
  const curveValues=useMemo(()=>{let v=num(portfolio?.initial_capital);const values=[v];for(const p of chronological){v+=num(p.realized_pnl);values.push(v);}values.push(equity);return values;},[portfolio?.initial_capital,chronological,equity]);
