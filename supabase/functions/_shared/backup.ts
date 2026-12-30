@@ -1,16 +1,16 @@
 export const BACKUP_FORMAT="trading-application-backup-v1";
-export type BackupTableSpec={name:string;conflict:string;order:string;filter?:string;days?:number};
+export type BackupTableSpec={name:string;conflict:string;order:string;filter?:string;days?:number;optional?:boolean};
 export const BACKUP_TABLES:BackupTableSpec[]=[
  {name:"autonomous_engine_state",conflict:"engine_id",order:"engine_id.asc"},
  {name:"virtual_portfolios",conflict:"engine_id",order:"engine_id.asc"},
  {name:"virtual_portfolio_equity_snapshots",conflict:"engine_id,captured_minute",order:"captured_minute.asc,engine_id.asc",filter:"captured_minute=gte.",days:7},
  {name:"virtual_portfolio_currency_events",conflict:"engine_id,converted_at",order:"converted_at.asc,engine_id.asc"},
  {name:"autonomous_strategies",conflict:"id",order:"id.asc"},
- {name:"autonomous_model_versions",conflict:"id",order:"engine_id.asc,model_key.asc,version.asc"},
+ {name:"autonomous_model_versions",conflict:"id",order:"engine_id.asc,model_key.asc,version.asc",optional:true},
  {name:"engine_confirmed_signals",conflict:"engine_id,signal_key",order:"confirmed_at.asc,engine_id.asc,signal_key.asc"},
  {name:"autonomous_research_runs",conflict:"id",order:"id.asc",filter:"started_at=gte."},
- {name:"autonomous_research_events",conflict:"id",order:"created_at.asc,id.asc",filter:"created_at=gte.",days:365},
- {name:"autonomous_strategy_observations",conflict:"id",order:"created_at.asc,id.asc",filter:"created_at=gte.",days:365},
+ {name:"autonomous_research_events",conflict:"id",order:"created_at.asc,id.asc",filter:"created_at=gte.",days:365,optional:true},
+ {name:"autonomous_strategy_observations",conflict:"id",order:"created_at.asc,id.asc",filter:"created_at=gte.",days:365,optional:true},
  {name:"deriv_scan_runs",conflict:"id",order:"id.asc",filter:"started_at=gte."},
  {name:"virtual_positions",conflict:"engine_id,signal_id",order:"opened_at.asc,engine_id.asc,signal_id.asc"},
  {name:"autonomous_strategy_paper_trades",conflict:"id",order:"id.asc"},
