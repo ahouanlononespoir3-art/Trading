@@ -38,4 +38,6 @@ test("backup sidecar manifest validates identifiers, paths and checksums",()=>{
  assert.equal(isValidBackupManifest({...manifest,object_path:"../private.json.gz"}),false);
  assert.equal(isValidBackupManifest({...manifest,sha256:"bad"}),false);
  assert.equal(isValidBackupManifest({...manifest,backup_id:"latest"}),false);
+ assert.equal(isValidBackupManifest({...manifest,retention_until:"2026-12-29T00:00:00.000Z"}),false);
+ assert.equal(isValidBackupManifest({...manifest,created_at:"2027-01-01T00:00:00.000Z"}),false);
 });
