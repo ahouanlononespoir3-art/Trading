@@ -23,7 +23,7 @@ export function classifyMarketRegime(candles: MarketCandle[], lookback = 50): Ma
       c.close <= 0 || c.low <= 0 || c.high < Math.max(c.open,c.close,c.low) ||
       c.low > Math.min(c.open,c.close,c.high) || (i > 0 && c.epoch <= slice[i-1].epoch))) return empty;
   const interval = slice[1].epoch - slice[0].epoch;
-  if (!Number.isSafeInteger(interval) || interval <= 0 || slice.some((c,i) => i > 0 && c.epoch - slice[i-1].epoch !== interval)) {
+  if (!Number.isSafeInteger(interval) || interval <= 0 || slice.some((c,i) => i > 0 && c.epoch - slice[i-1].epoch > Math.max(interval * 2, 72 * 60 * 60))) {
     return { ...empty, explanation: ["Série discontinue : le régime n’est pas estimé en franchissant une interruption de marché ou de données."] };
   }
   const closes = slice.map(c => c.close);
