@@ -1,5 +1,6 @@
 -- Owner-scoped tables are readable only through RLS; worker mutations remain service-role only.
-revoke all on function private.is_virtual_portfolio_owner(text) from public,anon;
+grant usage on schema private to anon,authenticated;
+revoke execute on all functions in schema private from public,anon;
 grant execute on function private.is_virtual_portfolio_owner(text) to authenticated,service_role;
 alter table public.virtual_portfolios enable row level security;
 alter table public.virtual_positions enable row level security;
