@@ -77,7 +77,7 @@ Deno.serve(async(req:Request)=>{
       const up=candidate.direction==="BUY",stop=up?Math.min(quote-vol*1.5,swingLow-vol*.15):Math.max(quote+vol*1.5,swingHigh+vol*.15);
       const distance=Math.abs(quote-stop),target=up?quote+distance*2:quote-distance*2;
       if(!finite(stop)||distance<vol*1.2||distance>vol*3||!finite(target))continue;
-      localRows.push({research_run_id:run.id,engine_id:"QUANT_1",symbol:market.symbol,market_name:market.name,timeframe:frame.name,strategy_key:candidate.strategy_key,direction:candidate.direction,entry:quote,stop_loss:stop,take_profit:target,candle_at:new Date(analysisCandles[analysisCandles.length-1].epoch*1000).toISOString(),rationale:[...candidate.rationale,"Régime : "+regime.label+" (confiance "+(regime.confidence*100).toFixed(0)+"%)","Niveaux de recherche : SL ATR/structure, TP 2R"],status:"RESEARCH_ONLY"});
+      localRows.push({research_run_id:run.id,engine_id:"QUANT_1",symbol:market.symbol,market_name:market.name,timeframe:frame.name,strategy_key:candidate.strategy_key,direction:candidate.direction,entry:quote,stop_loss:stop,take_profit:target,candle_at:new Date(analysisCandles[analysisCandles.length-1].epoch*1000).toISOString(),rationale:[...candidate.rationale,"Régime : "+regime.label+" (confiance "+(regime.confidence*100).toFixed(0)+"%)","Niveaux de recherche : SL ATR/structure, TP 2R"],market_regime:regime.label,regime_confidence:regime.confidence,regime_metrics:{realizedVolatilityPercent:regime.realizedVolatilityPercent,directionalEfficiency:regime.directionalEfficiency,trendStrengthPercent:regime.trendStrengthPercent,atrPercent:regime.atrPercent,observations:regime.observations},status:"RESEARCH_ONLY"});
      }
     }
     return {ok:true,rows:localRows,failed:0};
