@@ -3,24 +3,20 @@ export const BACKUP_TABLES=[
  {name:"autonomous_engine_state",conflict:"engine_id",order:"engine_id.asc"},
  {name:"virtual_portfolios",conflict:"engine_id",order:"engine_id.asc"},
  {name:"virtual_portfolio_equity_snapshots",conflict:"engine_id,captured_minute",order:"captured_minute.asc,engine_id.asc"},
+ {name:"virtual_portfolio_currency_events",conflict:"engine_id,converted_at",order:"converted_at.asc,engine_id.asc"},
  {name:"autonomous_strategies",conflict:"id",order:"id.asc"},
  {name:"engine_confirmed_signals",conflict:"id",order:"id.asc"},
  {name:"autonomous_research_runs",conflict:"id",order:"id.asc",filter:"started_at=gte."},
  {name:"deriv_scan_runs",conflict:"id",order:"id.asc",filter:"started_at=gte."},
  {name:"virtual_positions",conflict:"id",order:"id.asc"},
- {name:"autonomous_strategy_observations",conflict:"id",order:"id.asc"},
  {name:"autonomous_strategy_paper_trades",conflict:"id",order:"id.asc"},
  {name:"autonomous_strategy_variant_runs",conflict:"id",order:"id.asc",filter:"created_at=gte."},
- {name:"deriv_strategy_candidates",conflict:"id",order:"id.asc",filter:"created_at=gte."},
- {name:"quant1_research_candidates",conflict:"id",order:"id.asc",filter:"created_at=gte."},
- {name:"autonomous_research_events",conflict:"id",order:"id.asc",filter:"created_at=gte."},
+ {name:"autonomous_engine_incidents",conflict:"id",order:"id.asc"},
  {name:"telegram_notification_events",conflict:"id",order:"id.asc",filter:"created_at=gte."}
 ] as const;
 export const RESTORE_ORDER=[
- "autonomous_engine_state","virtual_portfolios","virtual_portfolio_equity_snapshots","autonomous_strategies","engine_confirmed_signals",
- "autonomous_research_runs","deriv_scan_runs","virtual_positions","autonomous_strategy_observations",
- "autonomous_strategy_paper_trades","autonomous_strategy_variant_runs","deriv_strategy_candidates",
- "quant1_research_candidates","autonomous_research_events","telegram_notification_events"
+ "autonomous_engine_state","virtual_portfolios","virtual_portfolio_equity_snapshots","virtual_portfolio_currency_events","autonomous_strategies","engine_confirmed_signals",
+ "autonomous_research_runs","deriv_scan_runs","virtual_positions","autonomous_strategy_paper_trades","autonomous_strategy_variant_runs","autonomous_engine_incidents","telegram_notification_events"
 ];
 export async function sha256Hex(bytes:Uint8Array):Promise<string>{
  const digest=await crypto.subtle.digest("SHA-256",bytes);
