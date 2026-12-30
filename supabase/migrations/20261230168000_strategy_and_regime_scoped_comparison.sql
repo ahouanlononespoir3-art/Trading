@@ -6,7 +6,7 @@ as $function$
    coalesce(s.version,0) as strategy_version,o.symbol,o.timeframe,o.market_regime,o.candidate_at,o.result_r::numeric as result_r
   from public.autonomous_strategy_observations o
   left join public.autonomous_strategies s on s.id=o.strategy_id and s.engine_id=o.engine_id
-  where o.engine_id in ('DERIV','QUANT_1') and o.outcome in ('TP','SL')
+  where o.engine_id in ('DERIV','QUANT_1') and o.strategy_id is not null and o.outcome in ('TP','SL')
    and o.data_quality='PASS' and o.result_r is not null
    and ((o.engine_id='DERIV' and private.is_virtual_portfolio_owner('DERIV')) or (o.engine_id='QUANT_1' and private.is_virtual_portfolio_owner('QUANT_1')))
  ), curve as (
