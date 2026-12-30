@@ -34,7 +34,7 @@ Deno.serve(async(req:Request)=>{
   const marketOffset=allMarkets.length?((Number.isSafeInteger(cursorRaw)?cursorRaw:0)%allMarkets.length):0;
   const markets=allMarkets.length<=30?allMarkets:[...allMarkets.slice(marketOffset),...allMarkets.slice(0,marketOffset)].slice(0,30);
   const nextCursor=allMarkets.length?(marketOffset+markets.length)%allMarkets.length:0;
-  const rows:any[]=[];const failedTasks:string[]=[];let scanned=0,failed=0,historyOk=0,ticksOk=0,candleGapFrames=0,candleGapIntervals=0;
+  const rows:any[]=[];const failedTasks:string[]=[];let scanned=0,failed=0,historyOk=0,ticksOk=0,candleGapFrames=0,candleGapIntervals=0,analysisSkipped=0;
   const processMarket=async(market:any)=>{
    const localRows:any[]=[];
    try{
@@ -50,16 +50,17 @@ Deno.serve(async(req:Request)=>{
      const response=result.response;
      const rawCandles:Candle[]=(Array.isArray(response.candles)?response.candles:[]).map((x:any)=>({epoch:Number(x.epoch),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close)} as Candle));
      const normalized=normalizeCandleSeries(rawCandles,frame.seconds,clock,100,2);
-     if(!normalized.valid){failed++;failedTasks.push(market.symbol+":"+frame.name+":"+(normalized.reason||"invalid_history")+"("+normalized.candles.length+")");continue;}
-     const candles=normalized.candles;
+     if(!normalized.valid&&normalized.reason!=="insufficient_contiguous"){failed++;failedTasks.push(market.symbol+":"+frame.name+":"+(normalized.reason||"invalid_history")+"("+normalized.candles.length+")");continue;}
+     const candles=normalized.candles,analysisCandles=normalized.analysisCandles;
      if(normalized.gapCount){candleGapFrames++;candleGapIntervals+=normalized.gapCount;}
      historyOk++;
      const persisted=candles.map(x=>({symbol:market.symbol,timeframe:frame.name,candle_at:new Date(x.epoch*1000).toISOString(),open:x.open,high:x.high,low:x.low,close:x.close}));
      for(let ci=0;ci<persisted.length;ci+=100){await rest("deriv_market_candles?on_conflict=symbol,timeframe,candle_at",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(persisted.slice(ci,ci+100))});}
-     const closes=candles.map(x=>x.close),last=closes.length-1,previous=last-1;
+     if(analysisCandles.length<100){analysisSkipped++;continue;}
+     const closes=analysisCandles.map(x=>x.close),last=closes.length-1,previous=last-1;
      const e20=ema(closes,20),e50=ema(closes,50),vol=atr(candles);
      if(!finite(vol)||Math.abs(quote-closes[last])>vol*.25)continue;
-     const swing=candles.slice(-21,-1),swingLow=Math.min(...swing.map(x=>x.low)),swingHigh=Math.max(...swing.map(x=>x.high));
+     const swing=analysisCandles.slice(-21,-1),swingLow=Math.min(...swing.map(x=>x.low)),swingHigh=Math.max(...swing.map(x=>x.high));
      const candidates:Array<{strategy_key:string;direction:"BUY"|"SELL";rationale:string[]}>=[];
      if(e20[last]>e50[last]&&closes[previous]<=e20[previous]&&closes[last]>e20[last]&&candles[last].low<=e20[last])candidates.push({strategy_key:"ema20_50_pullback_v1",direction:"BUY",rationale:["EMA20 au-dessus EMA50","Pullback et clôture au-dessus EMA20"]});
      if(e20[last]<e50[last]&&closes[previous]>=e20[previous]&&closes[last]<e20[last]&&candles[last].high>=e20[last])candidates.push({strategy_key:"ema20_50_pullback_v1",direction:"SELL",rationale:["EMA20 sous EMA50","Pullback et clôture sous EMA20"]});
@@ -73,7 +74,7 @@ Deno.serve(async(req:Request)=>{
       const up=candidate.direction==="BUY",stop=up?Math.min(quote-vol*1.5,swingLow-vol*.15):Math.max(quote+vol*1.5,swingHigh+vol*.15);
       const distance=Math.abs(quote-stop),target=up?quote+distance*2:quote-distance*2;
       if(!finite(stop)||distance<vol*1.2||distance>vol*3||!finite(target))continue;
-      localRows.push({research_run_id:run.id,engine_id:"QUANT_1",symbol:market.symbol,market_name:market.name,timeframe:frame.name,strategy_key:candidate.strategy_key,direction:candidate.direction,entry:quote,stop_loss:stop,take_profit:target,candle_at:new Date(candles[candles.length-1].epoch*1000).toISOString(),rationale:[...candidate.rationale,"Niveaux de recherche : SL ATR/structure, TP 2R"],status:"RESEARCH_ONLY"});
+      localRows.push({research_run_id:run.id,engine_id:"QUANT_1",symbol:market.symbol,market_name:market.name,timeframe:frame.name,strategy_key:candidate.strategy_key,direction:candidate.direction,entry:quote,stop_loss:stop,take_profit:target,candle_at:new Date(analysisCandles[analysisCandles.length-1].epoch*1000).toISOString(),rationale:[...candidate.rationale,"Niveaux de recherche : SL ATR/structure, TP 2R"],status:"RESEARCH_ONLY"});
      }
     }
     return {ok:true,rows:localRows,failed:0};
