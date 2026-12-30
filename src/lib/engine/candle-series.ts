@@ -21,12 +21,12 @@ const sameBar=(a:CandleBar,b:CandleBar)=>a.epoch===b.epoch&&a.open===b.open&&a.h
  */
 export function normalizeCandleSeries(input:CandleBar[],timeframeSeconds:number,nowEpoch:number,minimumCandles=100,maximumAgeIntervals=2):CandleSeriesResult{
  if(!Array.isArray(input)||!Number.isSafeInteger(timeframeSeconds)||timeframeSeconds<=0||!Number.isFinite(nowEpoch)||!Number.isSafeInteger(minimumCandles)||minimumCandles<1||!Number.isFinite(maximumAgeIntervals)||maximumAgeIntervals<0)return empty("invalid");
- const isOpen=(b:CandleBar)=>Number.isSafeInteger(b?.epoch)&&b.epoch>0&&b.epoch+timeframeSeconds>nowEpoch+1;
+ const isOpen=(b:CandleBar)=>Number.isSafeInteger(b?.epoch)&&b.epoch>0&&b.epoch<=nowEpoch&&b.epoch+timeframeSeconds>nowEpoch+1;
  const validBar=(b:CandleBar)=>!!b&&Number.isSafeInteger(b.epoch)&&b.epoch>0&&b.epoch%timeframeSeconds===0&&[b.open,b.high,b.low,b.close].every(Number.isFinite)&&b.open>0&&b.close>0&&b.low>0&&b.high>=Math.max(b.open,b.close,b.low)&&b.low<=Math.min(b.open,b.close,b.high)&&b.epoch+timeframeSeconds<=nowEpoch+1;
  const closed=input.filter(b=>!isOpen(b));
  const valid=closed.filter(validBar).slice().sort((a,b)=>a.epoch-b.epoch);
  const invalid=closed.filter(b=>!validBar(b));
- if(invalid.some(b=>!b||!Number.isSafeInteger(b.epoch)||b.epoch<=0))return empty("invalid",invalid.length);
+ if(invalid.some(b=>!b||!Number.isSafeInteger(b.epoch)||b.epoch<=0||b.epoch>nowEpoch))return empty("invalid",invalid.length);
  const candles:CandleBar[]=[];let duplicateCount=0;
  for(const bar of valid){
   const previous=candles[candles.length-1];
