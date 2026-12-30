@@ -158,7 +158,7 @@ Deno.serve(async(req:Request)=>{
       blockers.splice(0,blockers.length,...paperBlockers);
     }
     if(strategyStatus==="active"&&activationAt){
-      await sendTelegramNotification({engineId:source.engine,eventType:"strategy_activated",eventKey:id+":"+activationAt,message:"STRATÉGIE ACTIVÉE · "+source.engine+"\nStratégie : "+strategy.strategy_key+" v"+strategy.version+"\nActivation : "+strategy.activated_at+"\nLe moteur reste en simulation virtuelle uniquement."});
+      await sendTelegramNotification({engineId:source.engine,eventType:"strategy_activated",eventKey:id+":"+activationAt,message:"STRATÉGIE ACTIVÉE · "+source.engine+"\nStratégie : "+strategy.strategy_key+" v"+strategy.version+"\nActivation : "+activationAt+"\nLe moteur reste en simulation virtuelle uniquement."});
       const frameSeconds:Record<string,number>={M1:60,M15:900,H1:3600,H4:14400,D1:86400};
       const liveCandidates=candidates.filter(c=>norm(String((c as any)[source.key]||""))===strategy.strategy_key&&Date.parse(c.created_at)>Date.parse(activationAt!));
       let confirmed=0;
