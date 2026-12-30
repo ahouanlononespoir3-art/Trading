@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { discoverStrategies, generateLatestDiscoverySignal, type DiscoveryFamily } from "../../../src/lib/engine/strategy-discovery.ts";
 import { classifyMarketRegime } from "../../../src/lib/engine/market-regime.ts";
+import { normalizeCandleSeries } from "../../../src/lib/engine/candle-series.ts";
 type Engine="DERIV"|"QUANT_1";
 type SeriesRow={symbol:string;timeframe:string;candle_at:string;open:number|string;high:number|string;low:number|string;close:number|string};
 type Strategy={id:string;strategy_key:string;family:string;version:number;status:string;parameters:Record<string,unknown>};
@@ -47,11 +48,10 @@ Deno.serve(async(req:Request)=>{
   for(const [seriesKey,rows] of grouped){
    try{
     const first=rows[0],seconds=timeframeSeconds[first.timeframe];if(!seconds)continue;
-    const candles=rows.map(row=>({epoch:Math.floor(Date.parse(row.candle_at)/1000),open:Number(row.open),high:Number(row.high),low:Number(row.low),close:Number(row.close)})).sort((a,b)=>a.epoch-b.epoch);
-    if(candles.length<400||!candles.every(c=>Number.isSafeInteger(c.epoch)&&[c.open,c.high,c.low,c.close].every(Number.isFinite))){
-     staleSeries++;continue;
-    }
-    if(now/1000-candles[candles.length-1].epoch>seconds*3){staleSeries++;continue;}
+    const rawCandles=rows.map(row=>({epoch:Math.floor(Date.parse(row.candle_at)/1000),open:Number(row.open),high:Number(row.high),low:Number(row.low),close:Number(row.close)})).sort((a,b)=>a.epoch-b.epoch);
+    const normalized=normalizeCandleSeries(rawCandles,seconds,Math.floor(now/1000),400,2);
+    if(!normalized.valid||normalized.analysisCandles.length<400){staleSeries++;continue;}
+    const candles=normalized.analysisCandles;
     const regime=classifyMarketRegime(candles,50);
     const lastDiscovery=lastVariantRun.get(seriesKey)||0;
     if(now-lastDiscovery>24*60*60*1000){
