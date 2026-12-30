@@ -96,7 +96,7 @@ Deno.serve(async (req: Request) => {
      const rewardDistance=Math.max(riskDistance*1.8,Math.min(riskDistance*3,referenceDistance));
      const takeProfit=up?tick.quote+rewardDistance:tick.quote-rewardDistance;
      if(stopLoss<=0||takeProfit<=0)return;
-     signals.push({scan_id:run.id,symbol:m.symbol,market_name:m.name,timeframe:tf,strategy,direction,entry:tick.quote,stop_loss:stopLoss,take_profit:takeProfit,candle_at:new Date(c[k].epoch*1000).toISOString(),rationale:[...why,"Régime : "+regime.label+" (confiance "+(regime.confidence*100).toFixed(0)+"%)","SL derrière le swing récent avec marge ATR","TP structurel entre 1,8R et 3R"],status:"CANDIDATE_ONLY"});
+     signals.push({scan_id:run.id,symbol:m.symbol,market_name:m.name,timeframe:tf,strategy,direction,entry:tick.quote,stop_loss:stopLoss,take_profit:takeProfit,candle_at:new Date(c[k].epoch*1000).toISOString(),rationale:[...why,"Régime : "+regime.label+" (confiance "+(regime.confidence*100).toFixed(0)+"%)","SL derrière le swing récent avec marge ATR","TP structurel entre 1,8R et 3R"],market_regime:regime.label,regime_confidence:regime.confidence,regime_metrics:{realizedVolatilityPercent:regime.realizedVolatilityPercent,directionalEfficiency:regime.directionalEfficiency,trendStrengthPercent:regime.trendStrengthPercent,atrPercent:regime.atrPercent,observations:regime.observations},status:"CANDIDATE_ONLY"});
     };
     add("EMA Trend Pullback",e20[k]>e50[k]&&v[p]<=e20[p]&&v[k]>e20[k]&&c[k].low<=e20[k]?"long":e20[k]<e50[k]&&v[p]>=e20[p]&&v[k]<e20[k]&&c[k].high>=e20[k]?"short":null,["EMA20/50","Pullback EMA20"]);
     add("RSI Reversal",rv[k]<25&&v[k]>c[p].high?"long":rv[k]>75&&v[k]<c[p].low?"short":null,["RSI extreme et confirmation"]);
