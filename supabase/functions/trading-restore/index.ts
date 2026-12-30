@@ -38,7 +38,10 @@ Deno.serve(async(req:Request)=>{
   try{
    for(const table of RESTORE_ORDER){
     const spec=BACKUP_TABLES.find(x=>x.name===table)!;
-    restored[table]=await upsertTablePages(base,key,table,spec.conflict,payload.tables[table]||[]);
+    const rows=payload.tables[table]||[];
+    const safeRows=(table==="virtual_portfolio_equity_snapshots"||table==="virtual_portfolio_currency_events")
+     ?rows.map(({id,...row}:any)=>row):rows;
+    restored[table]=await upsertTablePages(base,key,table,spec.conflict,safeRows);
    }
   }catch(error){errors.push(String(error).slice(0,500));}
   const status=errors.length?"failed":"completed";
