@@ -12,7 +12,7 @@ export const BACKUP_TABLES=[
  {name:"autonomous_strategy_paper_trades",conflict:"id",order:"id.asc"},
  {name:"autonomous_strategy_variant_runs",conflict:"id",order:"id.asc",filter:"created_at=gte."},
  {name:"autonomous_engine_incidents",conflict:"id",order:"id.asc"},
- {name:"telegram_notification_events",conflict:"id",order:"id.asc",filter:"created_at=gte."}
+ {name:"telegram_notification_events",conflict:"id",order:"id.asc",filter:"created_at=gte.",days:90}
 ] as const;
 export const RESTORE_ORDER=[
  "autonomous_engine_state","virtual_portfolios","virtual_portfolio_equity_snapshots","virtual_portfolio_currency_events","autonomous_strategies","engine_confirmed_signals",
