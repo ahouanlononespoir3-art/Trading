@@ -43,6 +43,7 @@ jobs:
           deno check supabase/functions/autonomous-engine-watchdog/index.ts
           deno check supabase/functions/telegram-daily-summary/index.ts
           deno check supabase/functions/telegram-outbox-dispatcher/index.ts
+          deno check supabase/functions/autonomous-variant-lab/index.ts
       - name: Run engine tests
         run: npm test
       - name: Set up Python
