@@ -31,3 +31,11 @@ test("live quotes update floating P/L; currency selector is limited", () => {
   assert.throws(() => changePortfolioCurrency(p, "EUR"), /Conversion FX/);
   assert.throws(() => changePortfolioCurrency(p, "GBP" as never), /Devise/);
 });
+
+
+test("virtual stop closure records an adverse gap at the observed quote", () => {
+  const p = closeAtTarget(open(), "sig-1", 85, "2026-12-29T01:00:00Z", "SL");
+  assert.equal(p.closedPositions[0].closePrice, 85);
+  assert.equal(p.realizedPnl, -30);
+  assert.equal(p.closedPositions[0].status, "CLOSED_SL");
+});
