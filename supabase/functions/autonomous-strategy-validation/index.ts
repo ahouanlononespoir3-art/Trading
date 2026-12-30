@@ -97,7 +97,7 @@ Deno.serve(async(req:Request)=>{
    const strategyResults=[];
     for(const strategy of strategies){
      const id=strategy.id;
-     const items0=await fetchAll("autonomous_strategy_observations?engine_id=eq."+source.engine+"&strategy_id=eq."+id+"&select=symbol,timeframe,direction,entry,stop_loss,take_profit,candidate_at,outcome,result_r,bars_to_resolution,resolved_at,data_quality,market_regime,regime_confidence,regime_metrics&outcome=in.(TP,SL)&order=candidate_at.asc,id.asc",500,5000) as Observation[];
+     const items0=await fetchAll("autonomous_strategy_observations?engine_id=eq."+source.engine+"&strategy_id=eq."+id+"&select=symbol,timeframe,direction,entry,stop_loss,take_profit,candidate_at,outcome,result_r,bars_to_resolution,resolved_at,data_quality,market_regime,regime_confidence,regime_metrics&outcome=in.(TP,SL)&order=candidate_at.asc,id.asc",500,2000) as Observation[];
      const items=items0.filter(x=>x.outcome==="TP"||x.outcome==="SL").sort((a,b)=>Date.parse(a.candidate_at)-Date.parse(b.candidate_at));
     const n=items.length,discovery=items.slice(0,Math.floor(n*.6)),validation=items.slice(Math.floor(n*.6),Math.floor(n*.8)),holdout=items.slice(Math.floor(n*.8));
     const folds=[items.slice(0,Math.floor(n/3)),items.slice(Math.floor(n/3),Math.floor(2*n/3)),items.slice(Math.floor(2*n/3))].map(x=>metrics(x));
