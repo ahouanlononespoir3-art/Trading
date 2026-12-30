@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { sendTelegramNotification } from "../_shared/telegram.ts";
 
 type Candidate={id:number;symbol:string;market_name:string;timeframe:string;strategy?:string;strategy_key?:string;direction:string;entry:number|string;stop_loss:number|string;take_profit:number|string;candle_at:string;created_at:string};
 type Candle={candle_at:string;open:number|string;high:number|string;low:number|string;close:number|string};
@@ -156,7 +157,8 @@ Deno.serve(async(req:Request)=>{
         const seconds=frameSeconds[c.timeframe]||0,expires=Date.parse(c.candle_at)+seconds*3000;
         if(!seconds||expires<=Date.now())continue;
         const side=["long","buy"].includes(c.direction.toLowerCase())?"BUY":"SELL";
-        await rest("rpc/confirm_engine_signal",{method:"POST",body:JSON.stringify({p_engine_id:source.engine,p_signal_key:source.table+":"+c.id,p_symbol:c.symbol,p_side:side,p_entry:num(c.entry),p_stop_loss:num(c.stop_loss),p_take_profit:num(c.take_profit),p_strategy_key:strategy.strategy_key,p_strategy_version:strategy.version,p_expires_at:new Date(expires).toISOString()})});
+        const confirmedSignal=await rest("rpc/confirm_engine_signal",{method:"POST",body:JSON.stringify({p_engine_id:source.engine,p_signal_key:source.table+":"+c.id,p_symbol:c.symbol,p_side:side,p_entry:num(c.entry),p_stop_loss:num(c.stop_loss),p_take_profit:num(c.take_profit),p_strategy_key:strategy.strategy_key,p_strategy_version:strategy.version,p_expires_at:new Date(expires).toISOString()})});
+        if(confirmedSignal)await sendTelegramNotification({engineId:source.engine,eventType:"signal_confirmed",eventKey:String(c.id),message:"SIGNAL CONFIRMÉ · "+source.engine+"\nMarché : "+c.symbol+" · "+c.timeframe+"\nDirection : "+side+"\nEntrée : "+num(c.entry)+"\nStop Loss : "+num(c.stop_loss)+"\nTake Profit : "+num(c.take_profit)+"\nStratégie : "+strategy.strategy_key+" v"+strategy.version+"\nExpiration : "+new Date(expires).toISOString()});
         confirmed++;
       }
       strategyResults.push({strategy_id:id,trades:n,status:strategyStatus,confirmed_signals:confirmed,blockers});
