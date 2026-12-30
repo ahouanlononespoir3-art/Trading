@@ -1,4 +1,4 @@
-import type { MarketCandle } from "./types";
+import type { MarketCandle } from "./types.ts";
 
 export type MarketRegime = {
   label: "INSUFFICIENT_DATA" | "TREND_UP" | "TREND_DOWN" | "RANGE" | "HIGH_VOLATILITY" | "TRANSITION";
