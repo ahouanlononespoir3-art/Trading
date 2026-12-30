@@ -49,3 +49,9 @@ test("finds the first future candle in a sorted series with binary search",()=>{
  assert.equal(firstIndexAfterTimestamp(series,new Date(1300*1000).toISOString()),series.length);
  assert.equal(firstIndexAfterTimestamp(series,"invalid"),series.length);
 });
+
+test("rejects future-dated candles instead of filtering them as open",()=>{
+ const a=bars(120);a.push({...a.at(-1)!,epoch:a.at(-1)!.epoch+120});
+ const r=normalizeCandleSeries(a,60,a.at(-2)!.epoch+60);
+ assert.equal(r.valid,false);assert.equal(r.reason,"invalid");
+});
