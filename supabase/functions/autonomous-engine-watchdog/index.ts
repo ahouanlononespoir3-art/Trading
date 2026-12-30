@@ -20,10 +20,13 @@ Deno.serve(async(req:Request)=>{
   const state=(states as State[])[0];if(!state||!state.enabled){results.push({engine:policy.engine,status:"disabled"});continue;}
   const runs=await rest(policy.table+"?select=id,status,started_at,completed_at,tasks_failed,metadata&order=started_at.desc&limit=1") as Run[];
   const run=runs[0];
-  const started=Date.parse(state.last_started_at||run?.started_at||"");
-  const completed=Date.parse(state.last_completed_at||run?.completed_at||"");
+  const startedCandidates=[Date.parse(state.last_started_at||""),Date.parse(run?.started_at||"")].filter(Number.isFinite);
+  const completedCandidates=[Date.parse(state.last_completed_at||""),Date.parse(run?.completed_at||"")].filter(Number.isFinite);
+  const started=startedCandidates.length?Math.max(...startedCandidates):NaN;
+  const completed=completedCandidates.length?Math.max(...completedCandidates):NaN;
+  const lastActivity=Math.max(started,completed);
   const runningTooLong=state.status==="running"&&Number.isFinite(started)&&now-started>20*60_000;
-  const stale=!Number.isFinite(completed)||now-completed>policy.staleMinutes*60_000;
+  const stale=!Number.isFinite(lastActivity)||now-lastActivity>policy.staleMinutes*60_000;
   let nextStatus=state.status,nextError=state.last_error;
   if(runningTooLong||stale){
    nextStatus="degraded";
