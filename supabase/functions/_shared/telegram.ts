@@ -44,39 +44,28 @@ export async function sendClaimedTelegramNotification(input:Input&{id:string}):P
 export async function sendTelegramNotification(input:Input):Promise<Result>{
  const {base,key,headers}=context();
  if(!base||!key)return {status:"unavailable",error:"Supabase service configuration missing"};
- const filter="engine_id=eq."+encodeURIComponent(input.engineId)+"&event_type=eq."+encodeURIComponent(input.eventType)+"&event_key=eq."+encodeURIComponent(input.eventKey);
+ const token=Deno.env.get("TELEGRAM_BOT_TOKEN")||"",chatId=Deno.env.get("TELEGRAM_CHAT_ID")||"";
  try{
-  const read=await fetch(base+"/rest/v1/telegram_notification_events?select=id,status,attempts&"+filter+"&limit=1",{headers,cache:"no-store"});
-  if(!read.ok)throw new Error("notification lookup HTTP "+read.status);
-  const rows=await read.json() as any[],token=Deno.env.get("TELEGRAM_BOT_TOKEN")||"",chatId=Deno.env.get("TELEGRAM_CHAT_ID")||"";
   if(!token||!chatId){
-   if(rows.length){
-    if(rows[0].status==="sent"||rows[0].status==="sending")return {status:"duplicate"};
-    await patchEvent(rows[0].id,{status:"blocked_config",error_message:"TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID not configured"});
-   }else{
+   const filter="engine_id=eq."+encodeURIComponent(input.engineId)+"&event_type=eq."+encodeURIComponent(input.eventType)+"&event_key=eq."+encodeURIComponent(input.eventKey);
+   const read=await fetch(base+"/rest/v1/telegram_notification_events?select=id,status&"+filter+"&limit=1",{headers,cache:"no-store"});
+   if(!read.ok)throw new Error("notification lookup HTTP "+read.status);
+   const rows=await read.json() as any[];
+   if(rows[0]?.status==="sent"||rows[0]?.status==="sending")return {status:"duplicate"};
+   if(rows.length)await patchEvent(rows[0].id,{status:"blocked_config",error_message:"TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID not configured"});
+   else{
     const insert=await fetch(base+"/rest/v1/telegram_notification_events",{method:"POST",headers:{...headers,Prefer:"return=minimal"},
      body:JSON.stringify([{engine_id:input.engineId,event_type:input.eventType,event_key:input.eventKey,message:input.message.slice(0,4000),status:"blocked_config",attempts:0}]),cache:"no-store"});
     if(!insert.ok&&insert.status!==409)throw new Error("notification outbox HTTP "+insert.status);
    }
    return {status:"blocked_config"};
   }
-  let id:string;
-  if(rows.length){
-   if(rows[0].status==="sent"||rows[0].status==="sending")return {status:"duplicate"};
-   if(Number(rows[0].attempts||0)>=5)return {status:"failed",error:"retry limit reached"};
-   id=rows[0].id;
-   const update=await fetch(base+"/rest/v1/telegram_notification_events?id=eq."+encodeURIComponent(id),{
-    method:"PATCH",headers:{...headers,Prefer:"return=minimal"},
-    body:JSON.stringify({status:"sending",attempts:Number(rows[0].attempts||0)+1,locked_at:new Date().toISOString(),error_message:null,message:input.message.slice(0,4000)}),cache:"no-store"
-   });
-   if(!update.ok)throw new Error("notification claim HTTP "+update.status);
-  }else{
-   const insert=await fetch(base+"/rest/v1/telegram_notification_events",{method:"POST",headers:{...headers,Prefer:"return=representation"},
-    body:JSON.stringify([{engine_id:input.engineId,event_type:input.eventType,event_key:input.eventKey,message:input.message.slice(0,4000),status:"sending",attempts:1,locked_at:new Date().toISOString()}]),cache:"no-store"});
-   if(!insert.ok)throw new Error("notification insert HTTP "+insert.status);
-   const created=await insert.json();id=created?.[0]?.id;
-   if(!id)return {status:"duplicate"};
-  }
-  return deliver(id,input.message);
+  const claim=await fetch(base+"/rest/v1/rpc/claim_telegram_notification_event",{method:"POST",headers,body:JSON.stringify({
+   p_engine_id:input.engineId,p_event_type:input.eventType,p_event_key:input.eventKey,p_message:input.message.slice(0,4000)
+  }),cache:"no-store"});
+  if(!claim.ok)throw new Error("notification claim HTTP "+claim.status);
+  const claimed=await claim.json() as any[];
+  if(!claimed?.length)return {status:"duplicate"};
+  return deliver(claimed[0].id,input.message);
  }catch(error){return {status:"failed",error:String(error).slice(0,180)};}
 }
