@@ -83,6 +83,10 @@ Terminer l'audit des migrations et fonctions, vérifier la cohérence des foncti
 - Aucun merge sur `main`, aucun déploiement Vercel production et aucune migration live n'ont été effectués pendant cet audit.
 
 ### Observations live supplémentaires — 2026-12-30
+- Les logs Edge Function live confirment que `autonomous-strategy-validation` v10 a dépassé la limite CPU à 11:30 et 12:00 UTC (CPU time 3 290–3 309 ms). La branche contient le traitement borné (2 stratégies actives + 1 en revue, candidats limités, lectures paginées) ; seule une observation après déploiement autorisé pourra confirmer la correction.
+- Le bucket Storage `trading-backups` est toujours absent sur le projet live ; les fonctions de backup/restore et leur planification restent uniquement dans la branche. Les deux portefeuilles live existent séparément, en USD, capital initial 1 000 chacun, PnL réalisé nul ; aucune position n'est enregistrée dans le résultat disponible.
+- Le dernier déploiement Vercel Preview visible pour la branche correspond au commit ancien `7dcafbba`, pas au HEAD actuel `c04bc532`. Aucun nouveau preview n'a été créé pendant cette passe ; le contrôle visuel du HEAD actuel reste non effectué.
+
 - À 12:00 UTC, le dernier scan DERIV a terminé en état partial (105/500 tâches affectées, 21 séries marquées invalides) ; le dernier cycle QUANT a terminé partial (15/90 tâches affectées, les 15 sur des séries WLD discontinues). Les deux états moteur live sont degraded. Les workers corrigés sont présents dans la branche, mais pas encore déployés sur Supabase.
 - Les cinq cron actuellement actifs ont envoyé leurs requêtes sans erreur SQL cron dans les dernières 24 heures ; cela ne prouve pas que les réponses HTTP des Edge Functions étaient réussies. Les jobs watchdog, Telegram et backup ne sont pas encore planifiés sur le projet live.
 
