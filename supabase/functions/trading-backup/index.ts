@@ -20,7 +20,7 @@ Deno.serve(async(req:Request)=>{
    tables[spec.name]=rows;rowCounts[spec.name]=rows.length;
   }
   const payload={format:BACKUP_FORMAT,created_at:now.toISOString(),retention_days:30,
-   note:"Application-state backup only. Supabase schema, Auth users, Edge secrets and market candles require native Supabase backups or re-collection.",
+   note:"Application-state backup: engines, strategies, confirmed signals, virtual portfolios/positions, recent equity snapshots, currency audit events, paper trades, incidents and notification history. Raw candidate/observation research and OHLC candles are re-collected; Supabase schema, Auth users and Edge secrets require native Supabase backups.",
    tables};
   const raw=new TextEncoder().encode(JSON.stringify(payload)),compressed=await gzip(raw),checksum=await sha256Hex(raw);
   const objectPath="daily/"+now.toISOString().replace(/[:.]/g,"-")+"-"+crypto.randomUUID()+".json.gz";uploadedPath=objectPath;
