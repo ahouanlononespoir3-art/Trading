@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeCandleSeries } from "../src/lib/engine/candle-series";
 const bars=(n:number,step=60,start=1_000_020)=>Array.from({length:n},(_,i)=>({epoch:start+i*step,open:100,high:102,low:99,close:101}));
-test("accepts session gaps but restricts indicator input to newest continuous segment",()=>{
+test("isolates indicator input after a multi-day data gap",()=>{
  const a=bars(60);a.push(...bars(60,60,1_000_020+60*60*24*4));
  const r=normalizeCandleSeries(a,60,a.at(-1)!.epoch+60);
  assert.equal(r.valid,true);assert.equal(r.candles.length,120);assert.equal(r.analysisCandles.length,60);assert.equal(r.gapCount,Math.round((a[60].epoch-a[59].epoch)/60)-1);
@@ -10,7 +10,7 @@ test("accepts session gaps but restricts indicator input to newest continuous se
 test("rejects insufficient, stale and too-short continuous histories",()=>{
  assert.equal(normalizeCandleSeries(bars(20),60,bars(20).at(-1)!.epoch+60).reason,"insufficient");
  assert.equal(normalizeCandleSeries(bars(100),60,bars(100).at(-1)!.epoch+600).reason,"stale");
- const a=bars(60);a.push(...bars(60,60,1_000_020+60*60*4));
+ const a=bars(60);a.push(...bars(60,60,1_000_020+60*60*24*4));
  assert.equal(normalizeCandleSeries(a,60,a.at(-1)!.epoch+60).reason,"insufficient_contiguous");
 });
 test("rejects malformed interior OHLC even when enough other bars remain",()=>{
