@@ -134,7 +134,8 @@ Deno.serve(async(req:Request)=>{
       const paperStress=metrics(paperResolved,.2),dataQualityPass=refreshed.every(p=>p.data_quality==="PASS");
       const promotion=evaluatePaperPromotion({paper:pm,stress:paperStress,observedDays,dataQualityPass});
       const paperSampleMature=promotion.mature,executionModelPass=promotion.executionModelPass,paperPerformancePass=promotion.performancePass;
-      const paperEvidence={...pm,observedDays,distinctSessions:new Set(paperResolved.map(p=>String(p.candidate_at).slice(0,10))).size,dataQualityPass,executionModelPass,executionModel:{method:"conservative virtual adverse-cost stress applied independently to each resolved paper trade",costR:.2,metrics:paperStress,empiricalBrokerFillData:false}};
+      const regimePerformance=Object.fromEntries([...new Set(paperResolved.filter(p=>(p.outcome==="TP"||p.outcome==="SL")&&p.market_regime).map(p=>p.market_regime!))].map(regime=>{const sample=paperResolved.filter(p=>p.market_regime===regime&&(p.outcome==="TP"||p.outcome==="SL"));const stress=metrics(sample,.2);return [regime,{trades:stress.trades,expectancyR:stress.expectancyR,profitFactor:stress.profitFactor,maxDrawdownR:stress.maxDrawdownR,netR:stress.netR}];}));
+      const paperEvidence={...pm,observedDays,distinctSessions:new Set(paperResolved.map(p=>String(p.candidate_at).slice(0,10))).size,dataQualityPass,executionModelPass,regimePerformance,executionModel:{method:"conservative virtual adverse-cost stress applied independently to each resolved paper trade",costR:.2,metrics:paperStress,empiricalBrokerFillData:false}};
       const paperBlockers:string[]=promotion.blockers;
       const paperPerformanceFailed=promotion.suspend;
       if((strategyStatus==="paper"||strategyStatus==="active")&&paperPerformanceFailed){
