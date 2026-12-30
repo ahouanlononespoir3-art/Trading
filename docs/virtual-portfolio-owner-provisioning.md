@@ -5,7 +5,7 @@ DERIV and QUANT 1 use separate portfolio rows and positions, but the same single
 ## One-time Supabase setup
 
 1. In Supabase Dashboard, open **Authentication → Users** and invite the intended owner by email. Do not enable public signup for this private tool.
-2. Ensure the Email provider is enabled and the email template supports either a magic link or a six-digit email OTP. The UI accepts both.
+2. Ensure the Email provider is enabled and the email template supports either a magic link or a six-digit email OTP. The UI accepts a six-to-eight digit email OTP code. Configure the Supabase email template to send a numeric OTP (not a magic-link-only template).
 3. In **Authentication → URL Configuration**, set the production Site URL to `https://deriv-intelligence-trading.vercel.app/` and allow that exact redirect URL. Add preview URLs only if they are genuinely needed.
 4. After the invited user accepts the invitation, retrieve the Auth UUID in the SQL editor:
 
@@ -36,3 +36,9 @@ The assignment function is executable only by `service_role` (or a database admi
 ## Verification
 
 An RLS smoke test using a non-owner authenticated UUID returned zero portfolio rows and zero position rows. Anonymous table privileges are false. The owner-assignment function is not executable by `anon` or `authenticated`.
+
+## Private portfolio API
+
+- The browser calls the same-origin `/api/portfolio` route. The route forwards the owner session to the Supabase RPC; tokens remain in HttpOnly cookies.
+- `get_public_virtual_portfolio` now additionally checks `private.is_virtual_portfolio_owner(p_engine_id)` and is executable only by `authenticated`, not `anon` or `PUBLIC`.
+- The same owner identity is authorized for both engine portfolios, while each engine's records remain isolated by `engine_id`.
