@@ -90,7 +90,7 @@ Deno.serve(async(req:Request)=>{
    const strategyResults=[];
     for(const strategy of strategies){
      const id=strategy.id;
-     const items0=await rest("autonomous_strategy_observations?engine_id=eq."+source.engine+"&strategy_id=eq."+id+"&select=symbol,timeframe,direction,entry,stop_loss,take_profit,candidate_at,outcome,result_r,bars_to_resolution,resolved_at,data_quality,market_regime,regime_confidence,regime_metrics&outcome=in.(TP,SL)&order=candidate_at.asc&limit=5000") as Observation[];
+     const items0=await fetchAll("autonomous_strategy_observations?engine_id=eq."+source.engine+"&strategy_id=eq."+id+"&select=symbol,timeframe,direction,entry,stop_loss,take_profit,candidate_at,outcome,result_r,bars_to_resolution,resolved_at,data_quality,market_regime,regime_confidence,regime_metrics&outcome=in.(TP,SL)&order=candidate_at.asc",500,5000) as Observation[];
      const items=items0.filter(x=>x.outcome==="TP"||x.outcome==="SL").sort((a,b)=>Date.parse(a.candidate_at)-Date.parse(b.candidate_at));
     const n=items.length,discovery=items.slice(0,Math.floor(n*.6)),validation=items.slice(Math.floor(n*.6),Math.floor(n*.8)),holdout=items.slice(Math.floor(n*.8));
     const folds=[items.slice(0,Math.floor(n/3)),items.slice(Math.floor(n/3),Math.floor(2*n/3)),items.slice(Math.floor(2*n/3))].map(x=>metrics(x));
@@ -139,7 +139,7 @@ Deno.serve(async(req:Request)=>{
         const batch=newPaper.slice(pi,pi+200).map(o=>({...o,outcome:o.outcome,result_r:o.result_r}));
         await rest("autonomous_strategy_paper_trades?on_conflict=engine_id,strategy_id,symbol,timeframe,candidate_at",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify(batch)});
       }
-      const paperRows=await rest("autonomous_strategy_paper_trades?strategy_id=eq."+id+"&select=id,engine_id,strategy_id,source_table,source_candidate_id,symbol,timeframe,direction,entry,stop_loss,take_profit,candidate_at,outcome,result_r,bars_to_resolution,resolved_at,data_quality,market_regime,regime_confidence,regime_metrics&order=candidate_at.asc&limit=2000") as any[];
+      const paperRows=await fetchAll("autonomous_strategy_paper_trades?strategy_id=eq."+id+"&select=id,engine_id,strategy_id,source_table,source_candidate_id,symbol,timeframe,direction,entry,stop_loss,take_profit,candidate_at,outcome,result_r,bars_to_resolution,resolved_at,data_quality,market_regime,regime_confidence,regime_metrics&order=candidate_at.asc",500,2000) as any[];
       for(const pending of paperRows.filter(p=>p.outcome==="PENDING")){
         const c:Candidate={id:pending.source_candidate_id,symbol:pending.symbol,market_name:pending.symbol,timeframe:pending.timeframe,direction:pending.direction,entry:pending.entry,stop_loss:pending.stop_loss,take_profit:pending.take_profit,candle_at:pending.candidate_at,created_at:pending.candidate_at,market_regime:pending.market_regime,regime_confidence:pending.regime_confidence,regime_metrics:pending.regime_metrics};
         const o=resolve(c,candleMap.get(pending.symbol+"|"+pending.timeframe)||[]);
@@ -147,7 +147,7 @@ Deno.serve(async(req:Request)=>{
           await rest("autonomous_strategy_paper_trades?id=eq."+pending.id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({outcome:o.outcome,result_r:o.result_r,bars_to_resolution:o.bars_to_resolution,resolved_at:o.resolved_at,data_quality:o.data_quality})});
         }
       }
-      const refreshed=await rest("autonomous_strategy_paper_trades?strategy_id=eq."+id+"&select=symbol,outcome,result_r,candidate_at,resolved_at,data_quality,market_regime,regime_confidence,regime_metrics&order=candidate_at.asc&limit=2000") as any[];
+      const refreshed=await fetchAll("autonomous_strategy_paper_trades?strategy_id=eq."+id+"&select=symbol,outcome,result_r,candidate_at,resolved_at,data_quality,market_regime,regime_confidence,regime_metrics&order=candidate_at.asc",500,2000) as any[];
       const paperResolved=refreshed.filter(p=>p.outcome==="TP"||p.outcome==="SL").map(p=>({outcome:p.outcome,result_r:num(p.result_r),candidate_at:p.candidate_at,resolved_at:p.resolved_at,data_quality:p.data_quality,market_regime:p.market_regime||null,regime_confidence:p.regime_confidence??null,regime_metrics:p.regime_metrics||{},symbol:p.symbol})) as Observation[];
       const pm=metrics(paperResolved),observedDays=Math.max(0,(Date.now()-Date.parse(paperStartedAt))/86400000);
       const paperStress=metrics(paperResolved,.2),dataQualityPass=refreshed.every(p=>p.data_quality==="PASS");
