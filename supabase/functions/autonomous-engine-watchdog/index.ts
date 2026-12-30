@@ -18,7 +18,8 @@ Deno.serve(async(req:Request)=>{
  for(const policy of POLICIES){
   const states=await rest("autonomous_engine_state?engine_id=eq."+policy.engine+"&select=engine_id,enabled,status,last_started_at,last_completed_at,last_error");
   const state=(states as State[])[0];if(!state||!state.enabled){results.push({engine:policy.engine,status:"disabled"});continue;}
-  const runs=await rest(policy.table+"?select=id,status,started_at,completed_at,tasks_failed,metadata&order=started_at.desc&limit=1") as Run[];
+  const runFilter=policy.engine==="QUANT_1"?"&engine_id=eq.QUANT_1":"";
+  const runs=await rest(policy.table+"?select=id,status,started_at,completed_at,tasks_failed,metadata"+runFilter+"&order=started_at.desc&limit=1") as Run[];
   const run=runs[0];
   const startedCandidates=[Date.parse(state.last_started_at||""),Date.parse(run?.started_at||"")].filter(Number.isFinite);
   const completedCandidates=[Date.parse(state.last_completed_at||""),Date.parse(run?.completed_at||"")].filter(Number.isFinite);
