@@ -32,6 +32,7 @@ Dernière mise à jour : 2026-12-30 10:30 UTC
 
 ## Décisions techniques importantes
 1. Les scanners ne créent plus de candidats de variante depuis une bougie historique seule : ils utilisent un tick Deriv frais.
+13. Les rejets OHLC du scan DERIV restent exclus de l'analyse ; un échantillon diagnostique borné (marché, timeframe, raison, nombre de lignes invalides) est consigné sans stocker de données sensibles.
 2. Le timestamp du candidat correspond à la frontière de la bougie active ; la résolution commence à la bougie complète suivante et ignore le reliquat de la bougie d'entrée afin d'éviter le biais intrabougie.
 3. Une variante ne devient pas active sur la seule base du backtest : elle doit réussir le paper trading prospectif, les seuils de risque, la qualité des données et le stress de coûts.
 4. Les statistiques de comparaison publiques proviennent des trades paper résolus et restent isolées par moteur, stratégie, version, marché, timeframe et régime.
