@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { normalizeCandleSeries } from "../../../src/lib/engine/candle-series.ts";
 import { classifyMarketRegime } from "../../../src/lib/engine/market-regime.ts";
+import { evaluateLatestDiscoverySignal, type DiscoveryFamily } from "../../../src/lib/engine/strategy-discovery.ts";
 
 type Candle={epoch:number;open:number;high:number;low:number;close:number};
 const FRAMES=[{name:"M15",seconds:900},{name:"H1",seconds:3600},{name:"H4",seconds:14400}] as const;
@@ -19,6 +20,7 @@ Deno.serve(async(req:Request)=>{
  const claimed=await rest("rpc/claim_quant1_research",{method:"POST",body:"{}"});
  if(!Array.isArray(claimed)||!claimed.length)return Response.json({status:"skipped",reason:"Moteur désactivé ou recherche déjà en cours"},{status:202});
  const run=(await rest("autonomous_research_runs",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify([{engine_id:"QUANT_1",status:"running",metadata:{worker:"quant-autonomous-research",timeframes:["M15","H1","H4"],candidate_status:"RESEARCH_ONLY"}}])}))[0];
+ const variantStrategies=await rest("autonomous_strategies?engine_id=eq.QUANT_1&status=in.(discovered,paper,active)&select=strategy_key,family,version,status,parameters&limit=2000") as any[];
  const ws=new WebSocket("wss://api.derivws.com/trading/v1/options/ws/public");
  const pending=new Map<number,{resolve:(v:any)=>void;reject:(e:Error)=>void;timer:ReturnType<typeof setTimeout>}>();let rid=0;
  const ask=(payload:Record<string,unknown>)=>new Promise<any>((resolve,reject)=>{const id=++rid;const timer=setTimeout(()=>{pending.delete(id);reject(new Error("Deriv timeout"));},12000);pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({...payload,req_id:id}));});
