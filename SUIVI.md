@@ -71,3 +71,32 @@ Dernière mise à jour : 2026-12-30 12:08 UTC
 
 ## Prochaine action technique
 Terminer l'audit des migrations et fonctions, vérifier la cohérence des fonctions Edge et du runtime live, puis exécuter les tests d'intégration externes. Ne pas merger et ne pas déployer en production avant l'autorisation explicite. Les nouveaux tests de recherche binaire OHLC, sauvegarde/restauration, correction du segment OHLC post-gap et les contrôles de navigation/état moteur sont validés par la CI 52738485329 (161/161 tests moteur, 16/16 Python, Deno et build Next.js).
+
+
+## Audit phase 1 — contrôle direct du dépôt et de l'environnement (2026-12-30)
+
+### Référentiel et état Git
+- PR #65 est ouverte, non fusionnée, mergeable, base `main`, branche `release/autonomy-complete`.
+- HEAD audité : `57d6bf128436a91e564a641a1e0e314614de0961`.
+- La PR contient 60+ fichiers de changements : application Next.js, routes d'authentification et portefeuille, moteur, fonctions Edge, migrations, tests et documentation.
+- Le workflow CI du commit HEAD a été retrouvé et son job `test-and-build` est terminé avec `success` (run 52738874446). Les étapes Deno, tests moteur, tests collecteur Python et build Next.js ont toutes été exécutées avec succès.
+- Aucun merge sur `main`, aucun déploiement Vercel production et aucune migration live n'ont été effectués pendant cet audit.
+
+### Contrôles de sécurité / Supabase réellement consultés
+- Projet Supabase `deriv-intelligence` (`dzpikhxicqzbdkqfuamw`) : statut `ACTIVE_HEALTHY`.
+- L'historique live des migrations s'arrête à `20261229205354`; les migrations de release datées du 30 décembre ne sont donc pas appliquées.
+- Les fonctions Edge live sont au nombre de cinq : `scheduled-market-scan`, `autonomous-strategy-validation`, `quant-autonomous-research`, `virtual-portfolio-monitor` et `autonomous-strategy-discovery`. Le watchdog, les fonctions Telegram et les fonctions backup/restore de la branche ne sont pas encore déployés.
+- L'audit sécurité Supabase live signale les anciens RPC SECURITY DEFINER publics de recherche/portefeuille et la protection des mots de passe compromis désactivée. Les migrations de release préparent la révocation des RPC internes, le passage des RPC portefeuille/historique en invoker et la restriction par propriétaire ; ces correctifs ne sont pas encore effectifs sur la base live.
+- Dix tables RLS sans policy sont signalées en INFO. Leur accès direct reste révoqué pour les rôles publics dans la conception de la release ; il faut conserver cette vérification après application des migrations.
+- L'audit performance remonte 14 index non utilisés (niveau INFO). Aucun index n'a été supprimé : les mesures d'utilisation sur un environnement encore peu sollicité ne justifient pas une suppression automatique.
+- L'audit santé Supabase ne remonte aucun finding.
+
+### Vérifications du code et écarts à suivre
+- Les routes portefeuille et conversion FX utilisent les cookies HttpOnly, rafraîchissent la session Supabase, limitent les moteurs à DERIV/QUANT_1 et les devises à XOF/EUR/USD ; la conversion USD/EUR est obtenue à la demande auprès de Frankfurter, avec parité XOF/EUR 655,957.
+- Les Edge Functions configurées avec `verify_jwt=false` doivent toutes conserver une authentification interne stricte par secret worker, sauf restauration qui exige son secret de confirmation distinct. Cette propriété doit être couverte par les tests de sécurité et vérifiée après déploiement.
+- Le watchdog, Telegram et backup/restore ont été lus directement. Le restore refuse toute requête sans `TRADING_RESTORE_CONFIRMATION_SECRET`, vérifie le manifeste et le SHA-256, et propose un dry-run avant fusion idempotente.
+- La migration de sécurité 17400 révoque l'accès direct aux tables privées, limite les signaux publics aux signaux confirmés non expirés et rend les RPC de portefeuille/historique invoker ; la migration 12400 révoque les RPC internes de recherche. La migration 17600 expose l'état moteur uniquement à l'utilisateur authentifié propriétaire.
+- Aucun défaut de code additionnel n'a été confirmé assez précisément pendant cette passe pour justifier une modification fonctionnelle risquée. Les points d'environnement live ci-dessus restent des écarts de release, pas des correctifs à appliquer hors fenêtre autorisée.
+
+### Traçabilité de la source de vérité
+- Le fichier source intégral du cahier des charges en 11 phases annoncé dans la demande n'a pas été retrouvé parmi les fichiers de conversation ni dans les documents de bibliothèque accessibles lors de cette passe. Le suivi existant et la documentation `docs/deriv-quant-autonomy-release.md` servent de référentiel de travail provisoire, sans prétendre remplacer le cahier des charges original.
