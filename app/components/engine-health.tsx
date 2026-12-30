@@ -39,7 +39,7 @@ export function EngineHealth({ engineId }: { engineId: "DERIV" | "QUANT_1" }) {
     };
   }, [engineId]);
 
-  const state = unavailable || !health ? "unknown" : !health.enabled || health.status === "disabled" ? "disabled" : health.status === "degraded" || health.has_error ? "degraded" : health.status === "running" ? "running" : "healthy";
+  const state = unavailable || !health ? "unknown" : !health.enabled || health.status === "disabled" ? "disabled" : health.status === "degraded" || health.has_error ? "degraded" : health.status === "running" ? "running" : health.status === "idle" ? "healthy" : "unknown";
   const label = state === "healthy" ? "Opérationnel" : state === "running" ? "En analyse" : state === "degraded" ? "Dégradé" : state === "disabled" ? "Suspendu" : unavailable ? "Statut indisponible" : "Vérification";
   const lastRun = health?.last_completed_at ? new Date(health.last_completed_at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : null;
   const palette = state === "healthy" ? { dot: "#55c58b", text: "#a7e4c2", border: "rgba(85,197,139,.24)", bg: "rgba(85,197,139,.08)" }
