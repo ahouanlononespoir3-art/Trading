@@ -39,8 +39,19 @@ Deno.serve(async(req:Request)=>{
    for(const table of RESTORE_ORDER){
     const spec=BACKUP_TABLES.find(x=>x.name===table)!;
     const rows=payload.tables[table]||[];
-    const safeRows=(table==="virtual_portfolio_equity_snapshots"||table==="virtual_portfolio_currency_events")
+    let safeRows=(table==="virtual_portfolio_equity_snapshots"||table==="virtual_portfolio_currency_events")
      ?rows.map(({id,...row}:any)=>row):rows;
+    if(table==="autonomous_engine_incidents"){
+     const eligible:any[]=[];
+     for(const incident of safeRows){
+      if(incident.status==="open"){
+       const existing=await rest("autonomous_engine_incidents?engine_id=eq."+encodeURIComponent(String(incident.engine_id))+"&code=eq."+encodeURIComponent(String(incident.code))+"&status=eq.open&select=id&limit=1");
+       if(Array.isArray(existing)&&existing.length)continue;
+      }
+      eligible.push(incident);
+     }
+     safeRows=eligible;
+    }
     restored[table]=await upsertTablePages(base,key,table,spec.conflict,safeRows);
    }
   }catch(error){errors.push(String(error).slice(0,500));}
