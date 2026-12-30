@@ -1,0 +1,57 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { BACKUP_TABLES,BACKUP_FORMAT,RESTORE_ORDER,gunzip,sha256Hex,isValidBackup,upsertTablePages } from "../_shared/backup.ts";
+Deno.serve(async(req:Request)=>{
+ if(req.method!=="POST")return Response.json({error:"POST requis"},{status:405});
+ const base=Deno.env.get("SUPABASE_URL")||"",key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"",restoreSecret=Deno.env.get("TRADING_RESTORE_CONFIRMATION_SECRET")||"";
+ if(!base||!key)return Response.json({error:"Configuration Supabase absente"},{status:500});
+ if(!restoreSecret)return Response.json({error:"TRADING_RESTORE_CONFIRMATION_SECRET non configuré"},{status:503});
+ if(req.headers.get("x-restore-secret")!==restoreSecret)return Response.json({error:"Non autorisé"},{status:401});
+ const headers={apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"};
+ const rest=async(path:string,init:RequestInit={})=>{
+  const response=await fetch(base+"/rest/v1/"+path,{...init,headers:{...headers,...(init.headers||{})},cache:"no-store"});
+  const body=await response.text();if(!response.ok)throw new Error("REST "+response.status+": "+body.slice(0,220));return body?JSON.parse(body):null;
+ };
+ let backupId="",mode="dry_run",counts:Record<string,number>={},errors:string[]=[];
+ try{
+  const body=await req.json();backupId=String(body.backup_id||"");mode=String(body.mode||"dry_run");
+  if(!backupId||!["dry_run","restore"].includes(mode))return Response.json({error:"backup_id et mode dry_run|restore requis"},{status:400});
+  const manifests=await rest("trading_backup_manifests?id=eq."+encodeURIComponent(backupId)+"&select=id,object_path,sha256,status,compressed_bytes&limit=1") as any[];
+  const manifest=manifests[0];if(!manifest||manifest.status!=="completed")return Response.json({error:"Sauvegarde introuvable ou incomplète"},{status:404});
+  const download=await fetch(base+"/storage/v1/object/authenticated/trading-backups/"+manifest.object_path,{headers:{apikey:key,Authorization:"Bearer "+key},cache:"no-store"});
+  if(!download.ok)throw new Error("Storage download HTTP "+download.status);
+  const compressed=new Uint8Array(await download.arrayBuffer());
+  if(compressed.byteLength!==Number(manifest.compressed_bytes))throw new Error("Taille compressée différente du manifeste");
+  const raw=await gunzip(compressed),checksum=await sha256Hex(raw);
+  if(checksum!==manifest.sha256)throw new Error("SHA-256 invalide : restauration refusée");
+  const payload=JSON.parse(new TextDecoder().decode(raw));
+  if(!isValidBackup(payload)||payload.format!==BACKUP_FORMAT)throw new Error("Format de sauvegarde non reconnu");
+  for(const spec of BACKUP_TABLES){
+   if(!Array.isArray(payload.tables[spec.name]))throw new Error("Table absente de la sauvegarde : "+spec.name);
+   counts[spec.name]=payload.tables[spec.name].length;
+  }
+  if(mode==="dry_run"){
+   await rest("trading_backup_restore_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify([{backup_id:backupId,status:"dry_run",row_counts:counts,errors:[]}])});
+   return Response.json({status:"dry_run",backup_id:backupId,created_at:payload.created_at,row_counts:counts,
+    note:"Aucune donnée modifiée. Le mode restore fusionne les lignes par clé primaire sans supprimer les lignes plus récentes."});
+  }
+  const restored:Record<string,number>={};
+  try{
+   for(const table of RESTORE_ORDER){
+    const spec=BACKUP_TABLES.find(x=>x.name===table)!;
+    restored[table]=await upsertTablePages(base,key,table,spec.conflict,payload.tables[table]||[]);
+   }
+  }catch(error){errors.push(String(error).slice(0,500));}
+  const status=errors.length?"failed":"completed";
+  await rest("trading_backup_restore_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify([{backup_id:backupId,status,row_counts:restored,errors}])});
+  if(errors.length)return Response.json({status:"failed",backup_id:backupId,restored_rows:restored,errors,
+   note:"Restauration fusionnée partielle ; relancer après correction est idempotent."},{status:500});
+  return Response.json({status:"completed",backup_id:backupId,restored_rows:restored,
+   note:"Restauration fusionnée terminée. Les lignes absentes du backup ne sont pas supprimées."});
+ }catch(error){
+  errors.push(String(error).slice(0,500));
+  if(backupId){
+   try{await rest("trading_backup_restore_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify([{backup_id:backupId,status:"failed",row_counts:counts,errors}])});}catch{}
+  }
+  return Response.json({status:"failed",error:String(error).slice(0,500)},{status:500});
+ }
+});
