@@ -40,12 +40,12 @@ Deno.serve(async(req:Request)=>{
   const processMarket=async(market:any)=>{
    const localRows:any[]=[];
    try{
+    const historyResults=await Promise.all(FRAMES.map(frame=>askWithRetry({ticks_history:market.symbol,end:"latest",count:frame.name==="H4"?260:500,style:"candles",granularity:frame.seconds})
+      .then((response:any)=>({ok:true,response})).catch((error:any)=>({ok:false,error}))));
     const tick=await ask({ticks:market.symbol});
     const quote=Number(tick.tick?.quote),epoch=Number(tick.tick?.epoch),clock=Math.floor(Date.now()/1000);
     if(!finite(quote)||!Number.isSafeInteger(epoch)||epoch<=0||clock-epoch>15||epoch>clock+2)throw new Error("Tick périmé");
     ticksOk++;
-    const historyResults=await Promise.all(FRAMES.map(frame=>askWithRetry({ticks_history:market.symbol,end:"latest",count:frame.name==="H4"?260:500,style:"candles",granularity:frame.seconds})
-      .then((response:any)=>({ok:true,response})).catch((error:any)=>({ok:false,error}))));
     for(let index=0;index<FRAMES.length;index++){
      const frame=FRAMES[index],result=historyResults[index];
      if("error" in result){failed++;failedTasks.push(market.symbol+":"+frame.name+":"+String(result.error||"history error").slice(0,140));continue;}
