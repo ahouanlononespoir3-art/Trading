@@ -51,7 +51,7 @@ Deno.serve(async(req:Request)=>{
  const summary:any[]=[];const errors:string[]=[];
  for(const source of SOURCES){
   try{
-   const strategies=await rest("autonomous_strategies?engine_id=eq."+source.engine+"&select=id,engine_id,strategy_key,family,status,version,paper_started_at,activated_at&order=discovered_at.asc") as Strategy[];
+   const strategies=await rest("autonomous_strategies?engine_id=eq."+source.engine+"&select=id,engine_id,strategy_key,family,status,version,paper_started_at,activated_at,parameters,approval_evidence,discovery_metrics,validation_metrics,holdout_metrics,stress_metrics&order=discovered_at.asc") as Strategy[];
    const strategyMap=new Map(strategies.map(s=>[s.strategy_key,s]));
    const candidates=await fetchAll(source.table+"?select=id,symbol,market_name,timeframe,"+source.key+",direction,entry,stop_loss,take_profit,candle_at,created_at&order=created_at.desc") as Candidate[];
    const uniqueMap=new Map<string,Candidate>();
