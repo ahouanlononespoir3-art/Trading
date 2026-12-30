@@ -44,7 +44,7 @@ Deno.serve(async(req:Request)=>{
     const quote=Number(tick.tick?.quote),epoch=Number(tick.tick?.epoch),clock=Math.floor(Date.now()/1000);
     if(!finite(quote)||!Number.isSafeInteger(epoch)||epoch<=0||clock-epoch>15||epoch>clock+2)throw new Error("Tick périmé");
     ticksOk++;
-    const historyResults=await Promise.all(FRAMES.map(frame=>askWithRetry({ticks_history:market.symbol,end:"latest",count:260,style:"candles",granularity:frame.seconds})
+    const historyResults=await Promise.all(FRAMES.map(frame=>askWithRetry({ticks_history:market.symbol,end:"latest",count:frame.name==="H4"?260:500,style:"candles",granularity:frame.seconds})
       .then((response:any)=>({ok:true,response})).catch((error:any)=>({ok:false,error}))));
     for(let index=0;index<FRAMES.length;index++){
      const frame=FRAMES[index],result=historyResults[index];
@@ -63,6 +63,8 @@ Deno.serve(async(req:Request)=>{
      if(regime.label==="INSUFFICIENT_DATA"||regime.label==="HIGH_VOLATILITY"||regime.label==="TRANSITION"){analysisSkipped++;continue;}
      const trendUp=regime.label==="TREND_UP",trendDown=regime.label==="TREND_DOWN",range=regime.label==="RANGE";
      const closes=analysisCandles.map(x=>x.close),last=closes.length-1,previous=last-1;
+     const currentCandleStart=Math.floor(epoch/frame.seconds)*frame.seconds;
+     if(analysisCandles[last].epoch+frame.seconds!==currentCandleStart){analysisSkipped++;continue;}
      const e20=ema(closes,20),e50=ema(closes,50),vol=atr(analysisCandles);
      if(!finite(vol)||Math.abs(quote-closes[last])>vol*.25)continue;
      const swing=analysisCandles.slice(-21,-1),swingLow=Math.min(...swing.map(x=>x.low)),swingHigh=Math.max(...swing.map(x=>x.high));
@@ -75,11 +77,22 @@ Deno.serve(async(req:Request)=>{
      const strength=rsi(closes);
      if(range&&strength<25&&closes[last]>analysisCandles[previous].high)candidates.push({strategy_key:"rsi_reversal_v1",direction:"BUY",rationale:["RSI inférieur à 25","Confirmation par clôture"]});
      if(range&&strength>75&&closes[last]<analysisCandles[previous].low)candidates.push({strategy_key:"rsi_reversal_v1",direction:"SELL",rationale:["RSI supérieur à 75","Confirmation par clôture"]});
+     for(const strategy of variantStrategies.filter(s=>s.parameters?.variant_lab===true&&s.parameters?.symbol===market.symbol&&s.parameters?.timeframe===frame.name)){
+      const family=String(strategy.family) as DiscoveryFamily;
+      if(!["EMA_TREND","RSI_REVERSAL","BREAKOUT"].includes(family))continue;
+      const variant=evaluateLatestDiscoverySignal({family,parameters:strategy.parameters as Record<string,number|string>,candles:analysisCandles,timeframeSeconds:frame.seconds});
+      if(!variant||regime.confidence<0.5)continue;
+      const allowed=family==="RSI_REVERSAL"?range:variant.direction==="long"?trendUp:trendDown;
+      if(!allowed)continue;
+      candidates.push({strategy_key:strategy.strategy_key,direction:variant.direction==="long"?"BUY":"SELL",
+       rationale:["Variante autonome "+String(strategy.parameters.variant_id),"Famille "+family,"Entrée au tick Deriv frais",
+        "Régime "+regime.label+" · confiance "+(regime.confidence*100).toFixed(0)+"%"],risk:variant.risk,rewardRisk:variant.rewardRisk});
+     }
      for(const candidate of candidates){
-      const up=candidate.direction==="BUY",stop=up?Math.min(quote-vol*1.5,swingLow-vol*.15):Math.max(quote+vol*1.5,swingHigh+vol*.15);
-      const distance=Math.abs(quote-stop),target=up?quote+distance*2:quote-distance*2;
+      const up=candidate.direction==="BUY",stop=candidate.risk?up?quote-candidate.risk:quote+candidate.risk:up?Math.min(quote-vol*1.5,swingLow-vol*.15):Math.max(quote+vol*1.5,swingHigh+vol*.15);
+      const distance=Math.abs(quote-stop),target=candidate.risk?(up?quote+distance*(candidate.rewardRisk||1.5):quote-distance*(candidate.rewardRisk||1.5)):(up?quote+distance*2:quote-distance*2);
       if(!finite(stop)||distance<vol*1.2||distance>vol*3||!finite(target))continue;
-      localRows.push({research_run_id:run.id,engine_id:"QUANT_1",symbol:market.symbol,market_name:market.name,timeframe:frame.name,strategy_key:candidate.strategy_key,direction:candidate.direction,entry:quote,stop_loss:stop,take_profit:target,candle_at:new Date(analysisCandles[analysisCandles.length-1].epoch*1000).toISOString(),rationale:[...candidate.rationale,"Régime : "+regime.label+" (confiance "+(regime.confidence*100).toFixed(0)+"%)","Niveaux de recherche : SL ATR/structure, TP 2R"],market_regime:regime.label,regime_confidence:regime.confidence,regime_metrics:{realizedVolatilityPercent:regime.realizedVolatilityPercent,directionalEfficiency:regime.directionalEfficiency,trendStrengthPercent:regime.trendStrengthPercent,atrPercent:regime.atrPercent,observations:regime.observations},status:"RESEARCH_ONLY"});
+      localRows.push({research_run_id:run.id,engine_id:"QUANT_1",symbol:market.symbol,market_name:market.name,timeframe:frame.name,strategy_key:candidate.strategy_key,direction:candidate.direction,entry:quote,stop_loss:stop,take_profit:target,candle_at:new Date(currentCandleStart*1000).toISOString(),rationale:[...candidate.rationale,"Régime : "+regime.label+" (confiance "+(regime.confidence*100).toFixed(0)+"%)","Résolution à partir de la bougie complète suivante."],market_regime:regime.label,regime_confidence:regime.confidence,regime_metrics:{realizedVolatilityPercent:regime.realizedVolatilityPercent,directionalEfficiency:regime.directionalEfficiency,trendStrengthPercent:regime.trendStrengthPercent,atrPercent:regime.atrPercent,observations:regime.observations},status:"RESEARCH_ONLY"});
      }
     }
     return {ok:true,rows:localRows,failed:0};
@@ -93,7 +106,7 @@ Deno.serve(async(req:Request)=>{
   let saved=0;
   for(let i=0;i<rows.length;i+=100){const result=await rest("quant1_research_candidates?on_conflict=research_run_id,symbol,timeframe,strategy_key,candle_at",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=representation"},body:JSON.stringify(rows.slice(i,i+100))});saved+=Array.isArray(result)?result.length:0;}
   const status=markets.length===0||failed>=markets.length*FRAMES.length?"failed":failed?"partial":"completed";
-  await rest("autonomous_research_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status,completed_at:new Date().toISOString(),markets_total:allMarkets.length,markets_scanned:scanned,tasks_total:markets.length*FRAMES.length,tasks_failed:failed,candidates_generated:saved,metadata:{worker:"quant-autonomous-research",history_requests_ok:historyOk,ticks_ok:ticksOk,market_cap:30,catalogue_total:allMarkets.length,market_offset:marketOffset,next_market_cursor:nextCursor,timeframes:FRAMES.map(x=>x.name),candidate_status:"RESEARCH_ONLY",promotion_enabled:false,live_orders:false,candle_gap_frames:candleGapFrames,candle_gap_intervals:candleGapIntervals,analysis_skipped_quality_or_regime:analysisSkipped,market_regime_distribution:regimeDistribution,failed_task_samples:failedTasks.slice(0,30)}})});
+  await rest("autonomous_research_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status,completed_at:new Date().toISOString(),markets_total:allMarkets.length,markets_scanned:scanned,tasks_total:markets.length*FRAMES.length,tasks_failed:failed,candidates_generated:saved,metadata:{worker:"quant-autonomous-research",history_requests_ok:historyOk,ticks_ok:ticksOk,market_cap:30,catalogue_total:allMarkets.length,market_offset:marketOffset,next_market_cursor:nextCursor,timeframes:FRAMES.map(x=>x.name),candidate_status:"RESEARCH_ONLY",promotion_gate:"autonomous-strategy-validation",live_orders:false,candle_gap_frames:candleGapFrames,candle_gap_intervals:candleGapIntervals,analysis_skipped_quality_or_regime:analysisSkipped,market_regime_distribution:regimeDistribution,failed_task_samples:failedTasks.slice(0,30)}})});
   await rest("autonomous_engine_state?engine_id=eq.QUANT_1",{method:"PATCH",body:JSON.stringify({status:failed?"degraded":"idle",settings:{...(claimed[0]?.settings||{}),quant1_market_cursor:nextCursor},last_completed_at:new Date().toISOString(),last_error:failed?failed+" tâches en échec":null,updated_at:new Date().toISOString()})});
   return Response.json({status,engine:"QUANT_1",markets_total:markets.length,markets_scanned:scanned,history_ok:historyOk,ticks_ok:ticksOk,candidates_saved:saved,tasks_failed:failed,candidate_status:"RESEARCH_ONLY",catalogue_total:allMarkets.length,market_offset:marketOffset,next_market_cursor:nextCursor,analysis_skipped_quality_or_regime:analysisSkipped,market_regime_distribution:regimeDistribution,failed_task_samples:failedTasks.slice(0,30)});
  }catch(error){
