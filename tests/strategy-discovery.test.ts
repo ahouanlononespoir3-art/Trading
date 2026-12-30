@@ -59,7 +59,7 @@ test("rejects discontinuous OHLC history instead of bridging missing bars", () =
 
 
 test("validated strategy variants evaluate the latest closed candle and leave entry to the live quote",()=>{
- const history=Array.from({length:401},(_,i)=>{const open=100+i*.1;return {epoch:900000+i*900,open,high:open+.05,low:open-.02,close:open+.08};});
+ const history=Array.from({length:401},(_,i)=>{const open=100+i*.1;return {epoch:900000+i*900,open,high:open+.1,low:open-.02,close:open+.08};});
  const signal=evaluateLatestDiscoverySignal({family:"BREAKOUT",parameters:{lookback:10,rewardRisk:2,stopAtr:1.5,holdBars:12},candles:history,timeframeSeconds:900});
  assert.ok(signal);
  assert.equal(signal?.direction,"long");
