@@ -1,4 +1,4 @@
--- Expose only derived risk/exposure values needed by the public read-only dashboard.
+-- Return derived portfolio metrics only to the authenticated portfolio owner.
 -- Raw contract quantity and point-value multipliers remain private.
 create or replace function public.get_public_virtual_portfolio(p_engine_id text)
 returns jsonb
@@ -44,8 +44,9 @@ as $function$
         and v.status in ('OPEN', 'CLOSED_TP', 'CLOSED_SL')
     ), '[]'::jsonb)
   )
-  where p_engine_id in ('DERIV', 'QUANT_1');
+  where p_engine_id in ('DERIV', 'QUANT_1')
+    and private.is_virtual_portfolio_owner(p_engine_id);
 $function$;
 
-revoke all on function public.get_public_virtual_portfolio(text) from public;
-grant execute on function public.get_public_virtual_portfolio(text) to anon, authenticated;
+revoke all on function public.get_public_virtual_portfolio(text) from public, anon, authenticated;
+grant execute on function public.get_public_virtual_portfolio(text) to authenticated;
