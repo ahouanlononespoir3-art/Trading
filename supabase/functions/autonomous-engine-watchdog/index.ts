@@ -41,7 +41,8 @@ Deno.serve(async(req:Request)=>{
   const failureRatio=run&&Number(run.tasks_total)>0?Number(run.tasks_failed||0)/Number(run.tasks_total):Number(run?.tasks_failed||0)>0?1:0;
   let nextStatus=state.status,nextError=state.last_error;
   if(runningTooLong||stale){nextStatus="degraded";nextError=runningTooLong?"Tâche bloquée détectée par la surveillance autonome.":"Aucune exécution récente dans le délai de surveillance.";}
-  else if(run&&run.status!=="running"&&run.status!=="failed"&&failureRatio<0.1){nextStatus="idle";nextError=null;}
+  else if(run?.status==="running"){nextStatus="running";nextError=null;}
+  else if(run&&run.status!=="failed"&&failureRatio<0.1){nextStatus="idle";nextError=null;}
   else if(run&&(run.status==="failed"||failureRatio>=0.1)){nextStatus="degraded";nextError=run.status==="failed"?"Dernière exécution en échec.":"Dernière exécution dégradée : "+Number(run.tasks_failed||0)+" tâche(s) en échec sur "+Number(run.tasks_total||0)+" ("+(failureRatio*100).toFixed(1)+"%).";}
   let incidentCode:string|null=null,incidentLogError:string|null=null;
   if(nextStatus==="degraded"){
