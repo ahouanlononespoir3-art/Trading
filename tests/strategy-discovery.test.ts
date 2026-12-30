@@ -49,3 +49,10 @@ test("invalid costs and minimum trade requirements are rejected",()=>{
   assert.equal(discoverStrategies({symbol:"R_100",timeframeSeconds:60,candles:history,costR:-1}).status,"INVALID_INPUT");
   assert.equal(discoverStrategies({symbol:"R_100",timeframeSeconds:60,candles:history,minimumTrades:0}).status,"INVALID_INPUT");
 });
+
+test("rejects discontinuous OHLC history instead of bridging missing bars", () => {
+  const candles = sampleCandles(500);
+  candles[250] = { ...candles[250], epoch: candles[250].epoch + 3600 };
+  const result = discoverStrategies({ symbol: "R_75", timeframeSeconds: 60, candles });
+  assert.equal(result.status, "INSUFFICIENT_DATA");
+});
