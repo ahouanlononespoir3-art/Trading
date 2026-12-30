@@ -4,7 +4,7 @@ import { normalizeCandleSeries,firstIndexAfterTimestamp } from "../src/lib/engin
 const bars=(n:number,step=60,start=1_000_020)=>Array.from({length:n},(_,i)=>({epoch:start+i*step,open:100,high:102,low:99,close:101}));
 test("isolates indicator input after a multi-day data gap",()=>{
  const a=bars(60);a.push(...bars(60,60,1_000_020+60*60*24*4));
- const r=normalizeCandleSeries(a,60,a.at(-1)!.epoch+60);
+ const r=normalizeCandleSeries(a,60,a.at(-1)!.epoch+60,60);
  assert.equal(r.valid,true);assert.equal(r.candles.length,120);assert.equal(r.analysisCandles.length,60);assert.equal(r.gapCount,Math.round((a[60].epoch-a[59].epoch)/60)-1);
 });
 test("rejects insufficient, stale and too-short continuous histories",()=>{
