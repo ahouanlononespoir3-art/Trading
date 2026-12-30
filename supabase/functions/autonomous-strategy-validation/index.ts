@@ -16,6 +16,11 @@ function metrics(rows:Observation[],costR=0){
  let equity=0,peak=0,dd=0;for(const r of rs){equity+=r;peak=Math.max(peak,equity);dd=Math.max(dd,peak-equity);}
  return {trades:rs.length,expectancyR:equity/rs.length,profitFactor:losses===0?(gains>0?99:0):gains/losses,maxDrawdownR:dd,netR:equity};
 }
+function firstFutureIndex(bars:Candle[],candleAt:string):number{
+ let lo=0,hi=bars.length,target=Date.parse(candleAt);
+ while(lo<hi){const mid=(lo+hi)>>>1;if(Date.parse(bars[mid].candle_at)<=target)lo=mid+1;else hi=mid;}
+ return lo;
+}
 function resolve(c:Candidate,bars:Candle[]):Observation{
  const entry=num(c.entry),sl=num(c.stop_loss),tp=num(c.take_profit),dir=c.direction.toLowerCase();
  const base:Observation={engine_id:"",strategy_id:"",source_table:"",source_candidate_id:c.id,symbol:c.symbol,timeframe:c.timeframe,direction:c.direction,entry,stop_loss:sl,take_profit:tp,candidate_at:c.candle_at,outcome:"PENDING",result_r:null,bars_to_resolution:null,resolved_at:null,data_quality:"PASS",market_regime:c.market_regime||null,regime_confidence:c.regime_confidence??null,regime_metrics:c.regime_metrics||{}};
@@ -23,7 +28,7 @@ function resolve(c:Candidate,bars:Candle[]):Observation{
  if(!valid){base.outcome="INVALID";base.data_quality="INVALID";return base;}
  const frameSeconds:Record<string,number>={M1:60,M15:900,H1:3600,H4:14400,D1:86400};
  const interval=frameSeconds[c.timeframe];
- const future=bars.filter(b=>Date.parse(b.candle_at)>Date.parse(c.candle_at)).sort((a,b)=>Date.parse(a.candle_at)-Date.parse(b.candle_at)).slice(0,100);
+ const start=firstFutureIndex(bars,c.candle_at),future=bars.slice(start,start+100);
  if(!interval||!future.length)return base;
  if(Math.abs(Date.parse(future[0].candle_at)-(Date.parse(c.candle_at)+interval*1000))>1500){base.data_quality="GAP";return base;}
  for(let i=0;i<future.length;i++){
