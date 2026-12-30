@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { sendTelegramNotification } from "../_shared/telegram.ts";
+import { evaluatePaperPromotion } from "../../../src/lib/engine/paper-execution.ts";
 
 type Candidate={id:number;symbol:string;market_name:string;timeframe:string;strategy?:string;strategy_key?:string;direction:string;entry:number|string;stop_loss:number|string;take_profit:number|string;candle_at:string;created_at:string};
 type Candle={candle_at:string;open:number|string;high:number|string;low:number|string;close:number|string};
@@ -131,17 +132,11 @@ Deno.serve(async(req:Request)=>{
       const paperResolved=refreshed.filter(p=>p.outcome==="TP"||p.outcome==="SL").map(p=>({outcome:p.outcome,result_r:num(p.result_r),candidate_at:p.candidate_at,resolved_at:p.resolved_at,data_quality:p.data_quality})) as Observation[];
       const pm=metrics(paperResolved),observedDays=Math.max(0,(Date.now()-Date.parse(paperStartedAt))/86400000);
       const paperStress=metrics(paperResolved,.2),dataQualityPass=refreshed.every(p=>p.data_quality==="PASS");
-      const paperSampleMature=pm.trades>=30&&observedDays>=14;
-      const executionModelPass=paperSampleMature&&dataQualityPass&&paperStress.trades>=30&&paperStress.expectancyR>0&&paperStress.profitFactor>=1.05&&paperStress.maxDrawdownR<=8&&paperStress.netR>0;
+      const promotion=evaluatePaperPromotion({paper:pm,stress:paperStress,observedDays,dataQualityPass});
+      const paperSampleMature=promotion.mature,executionModelPass=promotion.executionModelPass,paperPerformancePass=promotion.performancePass;
       const paperEvidence={...pm,observedDays,distinctSessions:new Set(paperResolved.map(p=>String(p.candidate_at).slice(0,10))).size,dataQualityPass,executionModelPass,executionModel:{method:"conservative virtual adverse-cost stress applied independently to each resolved paper trade",costR:.2,metrics:paperStress,empiricalBrokerFillData:false}};
-      const paperBlockers:string[]=[];
-      if(pm.trades<30)paperBlockers.push("30 trades prospectifs minimum");
-      if(observedDays<14)paperBlockers.push("14 jours complets de paper trading minimum");
-      if(pm.expectancyR<=.03||pm.profitFactor<1.15||pm.maxDrawdownR>8)paperBlockers.push("performance paper trading insuffisante");
-      if(!paperEvidence.dataQualityPass)paperBlockers.push("qualité de données paper trading insuffisante");
-      const paperPerformancePass=pm.expectancyR>.03&&pm.profitFactor>=1.15&&pm.maxDrawdownR<=8&&dataQualityPass;
-      const paperPerformanceFailed=paperSampleMature&&(!paperPerformancePass||!executionModelPass);
-      if(!executionModelPass)paperBlockers.push("stress de coûts virtuels à 0,20R insuffisant ou échantillon immature");
+      const paperBlockers:string[]=promotion.blockers;
+      const paperPerformanceFailed=promotion.suspend;
       if((strategyStatus==="paper"||strategyStatus==="active")&&paperPerformanceFailed){
         strategyStatus="suspended";
         const suspendedAt=new Date().toISOString();
