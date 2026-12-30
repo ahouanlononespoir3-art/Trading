@@ -1,5 +1,6 @@
 export const BACKUP_FORMAT="trading-application-backup-v1";
-export const BACKUP_TABLES=[
+export type BackupTableSpec={name:string;conflict:string;order:string;filter?:string;days?:number};
+export const BACKUP_TABLES:BackupTableSpec[]=[
  {name:"autonomous_engine_state",conflict:"engine_id",order:"engine_id.asc"},
  {name:"virtual_portfolios",conflict:"engine_id",order:"engine_id.asc"},
  {name:"virtual_portfolio_equity_snapshots",conflict:"engine_id,captured_minute",order:"captured_minute.asc,engine_id.asc",filter:"captured_minute=gte.",days:7},
@@ -13,21 +14,26 @@ export const BACKUP_TABLES=[
  {name:"autonomous_strategy_variant_runs",conflict:"id",order:"id.asc",filter:"created_at=gte."},
  {name:"autonomous_engine_incidents",conflict:"id",order:"id.asc"},
  {name:"telegram_notification_events",conflict:"id",order:"id.asc",filter:"created_at=gte.",days:90}
-] as const;
+];
 export const RESTORE_ORDER=[
  "autonomous_engine_state","virtual_portfolios","virtual_portfolio_equity_snapshots","virtual_portfolio_currency_events","autonomous_strategies","engine_confirmed_signals",
  "autonomous_research_runs","deriv_scan_runs","virtual_positions","autonomous_strategy_paper_trades","autonomous_strategy_variant_runs","autonomous_engine_incidents","telegram_notification_events"
 ];
+export function toArrayBuffer(bytes:Uint8Array):ArrayBuffer{
+ const copy=new Uint8Array(bytes.byteLength);
+ copy.set(bytes);
+ return copy.buffer;
+}
 export async function sha256Hex(bytes:Uint8Array):Promise<string>{
- const digest=await crypto.subtle.digest("SHA-256",bytes);
+ const digest=await crypto.subtle.digest("SHA-256",toArrayBuffer(bytes));
  return [...new Uint8Array(digest)].map(v=>v.toString(16).padStart(2,"0")).join("");
 }
 export async function gzip(bytes:Uint8Array):Promise<Uint8Array>{
- const stream=new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"));
+ const stream=new Blob([toArrayBuffer(bytes)]).stream().pipeThrough(new CompressionStream("gzip"));
  return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 export async function gunzip(bytes:Uint8Array):Promise<Uint8Array>{
- const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+ const stream=new Blob([toArrayBuffer(bytes)]).stream().pipeThrough(new DecompressionStream("gzip"));
  return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 export async function fetchTablePages(base:string,key:string,table:string,order:string,filter:string|null,cutoff:string):Promise<any[]>{
