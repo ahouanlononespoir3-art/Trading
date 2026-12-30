@@ -104,10 +104,10 @@ Deno.serve(async(req:Request)=>{
       [normal.discovery,normal.validation,normal.holdout].every(m=>m.expectancyR>.05&&m.profitFactor>=1.2&&m.maxDrawdownR<=8&&m.netR>0)&&
       stress.cost_0_10R.expectancyR>0&&stress.cost_0_10R.profitFactor>=1.05&&stress.cost_0_10R.netR>0&&folds.length===3&&foldsPassing>=2;
     const strategy=strategies.find(s=>s.id===id)!;
-    let strategyStatus=strategy.status,paperStartedAt=strategy.paper_started_at;
+    let strategyStatus=strategy.status,paperStartedAt=strategy.paper_started_at,activationAt=strategy.activated_at||null;
     if(strategy.status==="discovered"&&backtestPass){
       paperStartedAt=new Date().toISOString();strategyStatus="paper";
-      await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({status:"paper",paper_started_at:paperStartedAt,discovery_metrics:normal.discovery,validation_metrics:normal.validation,holdout_metrics:normal.holdout,stress_metrics:stress,approval_evidence:{...evidence,promotion_blockers:["Paper trading prospectif requis : 30 trades et 14 jours","Validation du modèle d'exécution réel indisponible"]},updated_at:paperStartedAt})});
+      await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({status:"paper",paper_started_at:paperStartedAt,discovery_metrics:normal.discovery,validation_metrics:normal.validation,holdout_metrics:normal.holdout,stress_metrics:stress,approval_evidence:{...evidence,promotion_blockers:["Paper trading prospectif requis : 30 trades et 14 jours","Stress de coûts virtuels prospectif à 0,20R requis"]},updated_at:paperStartedAt})});
       await rest("autonomous_research_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify([{engine_id:source.engine,strategy_id:id,event_type:"strategy_entered_paper",payload:{backtestPass:true,started_at:paperStartedAt,evidence}}])});
     }else{
       await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({discovery_metrics:normal.discovery,validation_metrics:normal.validation,holdout_metrics:normal.holdout,stress_metrics:stress,approval_evidence:evidence,updated_at:new Date().toISOString()})});
@@ -130,30 +130,37 @@ Deno.serve(async(req:Request)=>{
       const refreshed=await rest("autonomous_strategy_paper_trades?strategy_id=eq."+id+"&select=outcome,result_r,candidate_at,resolved_at,data_quality&order=candidate_at.asc&limit=5000") as any[];
       const paperResolved=refreshed.filter(p=>p.outcome==="TP"||p.outcome==="SL").map(p=>({outcome:p.outcome,result_r:num(p.result_r),candidate_at:p.candidate_at,resolved_at:p.resolved_at,data_quality:p.data_quality})) as Observation[];
       const pm=metrics(paperResolved),observedDays=Math.max(0,(Date.now()-Date.parse(paperStartedAt))/86400000);
-      const paperEvidence={...pm,observedDays,distinctSessions:new Set(paperResolved.map(p=>String(p.candidate_at).slice(0,10))).size,dataQualityPass:refreshed.every(p=>p.data_quality==="PASS"),executionModelPass:false};
+      const paperStress=metrics(paperResolved,.2),dataQualityPass=refreshed.every(p=>p.data_quality==="PASS");
+      const paperSampleMature=pm.trades>=30&&observedDays>=14;
+      const executionModelPass=paperSampleMature&&dataQualityPass&&paperStress.trades>=30&&paperStress.expectancyR>0&&paperStress.profitFactor>=1.05&&paperStress.maxDrawdownR<=8&&paperStress.netR>0;
+      const paperEvidence={...pm,observedDays,distinctSessions:new Set(paperResolved.map(p=>String(p.candidate_at).slice(0,10))).size,dataQualityPass,executionModelPass,executionModel:{method:"conservative virtual adverse-cost stress applied independently to each resolved paper trade",costR:.2,metrics:paperStress,empiricalBrokerFillData:false}};
       const paperBlockers:string[]=[];
       if(pm.trades<30)paperBlockers.push("30 trades prospectifs minimum");
       if(observedDays<14)paperBlockers.push("14 jours complets de paper trading minimum");
       if(pm.expectancyR<=.03||pm.profitFactor<1.15||pm.maxDrawdownR>8)paperBlockers.push("performance paper trading insuffisante");
       if(!paperEvidence.dataQualityPass)paperBlockers.push("qualité de données paper trading insuffisante");
-      const paperSampleMature=pm.trades>=30&&observedDays>=14;
-      const paperPerformanceFailed=paperSampleMature&&(pm.expectancyR<=.03||pm.profitFactor<1.15||pm.maxDrawdownR>8||!paperEvidence.dataQualityPass);
-      paperBlockers.push("modèle d'exécution et slippage non mesurés indépendamment");
-      if(strategyStatus==="active"&&paperPerformanceFailed){
+      const paperPerformancePass=pm.expectancyR>.03&&pm.profitFactor>=1.15&&pm.maxDrawdownR<=8&&dataQualityPass;
+      const paperPerformanceFailed=paperSampleMature&&(!paperPerformancePass||!executionModelPass);
+      if(!executionModelPass)paperBlockers.push("stress de coûts virtuels à 0,20R insuffisant ou échantillon immature");
+      if((strategyStatus==="paper"||strategyStatus==="active")&&paperPerformanceFailed){
         strategyStatus="suspended";
         const suspendedAt=new Date().toISOString();
         await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({status:"suspended",suspended_at:suspendedAt,paper_metrics:paperEvidence,approval_evidence:{...evidence,paper:paperEvidence,promotion_blockers:[...paperBlockers,"Stratégie suspendue automatiquement après dégradation statistiquement évaluable"]},updated_at:suspendedAt})});
         await rest("autonomous_research_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify([{engine_id:source.engine,strategy_id:id,event_type:"strategy_auto_suspended",payload:{reason:"paper_performance_degraded",paper:paperEvidence,thresholds:{minimumTrades:30,minimumDays:14,minimumExpectancyR:.03,minimumProfitFactor:1.15,maximumDrawdownR:8}}}])});
         await sendTelegramNotification({engineId:source.engine,eventType:"strategy_suspended",eventKey:id+":"+suspendedAt,message:"STRATÉGIE SUSPENDUE · "+source.engine+"\nStratégie : "+strategy.strategy_key+" v"+strategy.version+"\nMotif : dégradation mesurée en paper trading\nTrades : "+pm.trades+" · Expectancy : "+Number(pm.expectancyR).toFixed(3)+"R · PF : "+Number(pm.profitFactor).toFixed(2)+"\nLa stratégie reste suspendue jusqu’à une nouvelle validation."});
+      }else if(strategyStatus==="paper"&&paperSampleMature&&paperPerformancePass&&executionModelPass){
+        activationAt=new Date().toISOString();strategyStatus="active";
+        await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({status:"active",activated_at:activationAt,paper_metrics:paperEvidence,approval_evidence:{...evidence,paper:paperEvidence,execution_model:paperEvidence.executionModel,promotion_blockers:[]},updated_at:activationAt})});
+        await rest("autonomous_research_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify([{engine_id:source.engine,strategy_id:id,event_type:"strategy_auto_activated",payload:{activated_at:activationAt,paper:paperEvidence,execution_model:paperEvidence.executionModel}}])});
       }else{
-        await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({paper_metrics:paperEvidence,approval_evidence:{...evidence,paper:paperEvidence,promotion_blockers:paperBlockers},updated_at:new Date().toISOString()})});
+        await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({paper_metrics:paperEvidence,approval_evidence:{...evidence,paper:paperEvidence,execution_model:paperEvidence.executionModel,promotion_blockers:paperBlockers},updated_at:new Date().toISOString()})});
       }
       blockers.splice(0,blockers.length,...paperBlockers);
     }
-    if(strategyStatus==="active"&&strategy.activated_at){
-      await sendTelegramNotification({engineId:source.engine,eventType:"strategy_activated",eventKey:id+":"+strategy.activated_at,message:"STRATÉGIE ACTIVÉE · "+source.engine+"\nStratégie : "+strategy.strategy_key+" v"+strategy.version+"\nActivation : "+strategy.activated_at+"\nLe moteur reste en simulation virtuelle uniquement."});
+    if(strategyStatus==="active"&&activationAt){
+      await sendTelegramNotification({engineId:source.engine,eventType:"strategy_activated",eventKey:id+":"+activationAt,message:"STRATÉGIE ACTIVÉE · "+source.engine+"\nStratégie : "+strategy.strategy_key+" v"+strategy.version+"\nActivation : "+strategy.activated_at+"\nLe moteur reste en simulation virtuelle uniquement."});
       const frameSeconds:Record<string,number>={M1:60,M15:900,H1:3600,H4:14400,D1:86400};
-      const liveCandidates=candidates.filter(c=>norm(String((c as any)[source.key]||""))===strategy.strategy_key&&Date.parse(c.created_at)>Date.parse(strategy.activated_at!));
+      const liveCandidates=candidates.filter(c=>norm(String((c as any)[source.key]||""))===strategy.strategy_key&&Date.parse(c.created_at)>Date.parse(activationAt!));
       let confirmed=0;
       for(const c of liveCandidates){
         const seconds=frameSeconds[c.timeframe]||0,expires=Date.parse(c.candle_at)+seconds*3000;
@@ -171,5 +178,5 @@ Deno.serve(async(req:Request)=>{
    summary.push({engine:source.engine,candidates:candidates.length,unique_candidate_candles:uniqueCandidates.length,market_timeframe_groups:grouped.size,candle_failures:candleFailures,observations:observations.length,resolved:observations.filter(x=>x.outcome==="TP"||x.outcome==="SL").length,ambiguous:observations.filter(x=>x.outcome==="AMBIGUOUS").length,pending:observations.filter(x=>x.outcome==="PENDING").length,strategies:strategyResults});
   }catch(e){errors.push(source.engine+": "+String(e).slice(0,300));}
  }
- return Response.json({status:errors.length?"partial":"completed",results:summary,errors,promotion_enabled:false,live_orders:false,note:"Backtests chronologiques uniquement. Les stratégies restent inactives jusqu'à validation paper indépendante de 14 jours et 30 trades."});
+ return Response.json({status:errors.length?"partial":"completed",results:summary,errors,promotion_enabled:true,live_orders:false,note:"Activation automatique uniquement après 30 trades et 14 jours de paper trading, qualité de données validée, performance minimale et stress de coûts virtuels adverse de 0,20R positif. Aucun ordre réel."});
 });
