@@ -1,13 +1,58 @@
 export type CandleBar = { epoch: number; open: number; high: number; low: number; close: number };
-export type CandleSeriesResult = { candles: CandleBar[]; valid: boolean; reason: "insufficient" | "stale" | "invalid" | null; gapCount: number; duplicateCount: number };
-/** Validate bars while treating absent wall-clock intervals as possible market-session closures. */
-export function normalizeCandleSeries(input: CandleBar[], timeframeSeconds: number, nowEpoch: number, minimumCandles = 100, maximumAgeIntervals = 2): CandleSeriesResult {
- if (!Array.isArray(input) || !Number.isSafeInteger(timeframeSeconds) || timeframeSeconds <= 0 || !Number.isFinite(nowEpoch) || minimumCandles < 1 || maximumAgeIntervals < 0) return { candles: [], valid: false, reason: "invalid", gapCount: 0, duplicateCount: 0 };
- const validBar = (b: CandleBar) => Number.isSafeInteger(b.epoch) && b.epoch > 0 && b.epoch % timeframeSeconds === 0 && [b.open,b.high,b.low,b.close].every(Number.isFinite) && b.open > 0 && b.close > 0 && b.low > 0 && b.high >= Math.max(b.open,b.close,b.low) && b.low <= Math.min(b.open,b.close,b.high) && b.epoch + timeframeSeconds <= nowEpoch + 1;
- const sorted = input.filter(validBar).slice().sort((a,b)=>a.epoch-b.epoch), candles:CandleBar[]=[]; let duplicateCount=0;
- for (const bar of sorted) { if (candles.length && candles[candles.length-1].epoch===bar.epoch) { duplicateCount++; continue; } candles.push(bar); }
- if (candles.length < minimumCandles) return { candles, valid:false, reason:"insufficient", gapCount:0, duplicateCount };
- const last=candles[candles.length-1]; if (nowEpoch-(last.epoch+timeframeSeconds)>timeframeSeconds*maximumAgeIntervals) return { candles, valid:false, reason:"stale", gapCount:0, duplicateCount };
- let gapCount=0; for(let i=1;i<candles.length;i++){const delta=candles[i].epoch-candles[i-1].epoch;if(delta<=0)return {candles,valid:false,reason:"invalid",gapCount,duplicateCount};if(delta>timeframeSeconds)gapCount+=Math.max(1,Math.round(delta/timeframeSeconds)-1);}
- return { candles, valid:true, reason:null, gapCount, duplicateCount };
+export type CandleSeriesResult = {
+ candles: CandleBar[];
+ analysisCandles: CandleBar[];
+ valid: boolean;
+ reason: "insufficient" | "stale" | "invalid" | "insufficient_contiguous" | null;
+ gapCount: number;
+ duplicateCount: number;
+ invalidCount: number;
+ boundaryInvalidCount: number;
+};
+const empty = (reason:CandleSeriesResult["reason"],invalidCount=0):CandleSeriesResult => ({
+ candles:[],analysisCandles:[],valid:false,reason,gapCount:0,duplicateCount:0,invalidCount,boundaryInvalidCount:0
+});
+const sameBar=(a:CandleBar,b:CandleBar)=>a.epoch===b.epoch&&a.open===b.open&&a.high===b.high&&a.low===b.low&&a.close===b.close;
+/**
+ * Validates all closed bars. Invalid interior bars are rejected instead of silently
+ * removed. Invalid leading/trailing boundary bars may be ignored, but the strategy
+ * input is restricted to the newest uninterrupted segment so indicators never bridge
+ * a market-session closure or missing-data interval.
+ */
+export function normalizeCandleSeries(input:CandleBar[],timeframeSeconds:number,nowEpoch:number,minimumCandles=100,maximumAgeIntervals=2):CandleSeriesResult{
+ if(!Array.isArray(input)||!Number.isSafeInteger(timeframeSeconds)||timeframeSeconds<=0||!Number.isFinite(nowEpoch)||!Number.isSafeInteger(minimumCandles)||minimumCandles<1||!Number.isFinite(maximumAgeIntervals)||maximumAgeIntervals<0)return empty("invalid");
+ const isOpen=(b:CandleBar)=>Number.isSafeInteger(b?.epoch)&&b.epoch>0&&b.epoch+timeframeSeconds>nowEpoch+1;
+ const validBar=(b:CandleBar)=>!!b&&Number.isSafeInteger(b.epoch)&&b.epoch>0&&b.epoch%timeframeSeconds===0&&[b.open,b.high,b.low,b.close].every(Number.isFinite)&&b.open>0&&b.close>0&&b.low>0&&b.high>=Math.max(b.open,b.close,b.low)&&b.low<=Math.min(b.open,b.close,b.high)&&b.epoch+timeframeSeconds<=nowEpoch+1;
+ const closed=input.filter(b=>!isOpen(b));
+ const valid=closed.filter(validBar).slice().sort((a,b)=>a.epoch-b.epoch);
+ const invalid=closed.filter(b=>!validBar(b));
+ if(invalid.some(b=>!b||!Number.isSafeInteger(b.epoch)||b.epoch<=0))return empty("invalid",invalid.length);
+ const candles:CandleBar[]=[];let duplicateCount=0;
+ for(const bar of valid){
+  const previous=candles[candles.length-1];
+  if(previous?.epoch===bar.epoch){
+   duplicateCount++;
+   if(!sameBar(previous,bar))return {...empty("invalid",invalid.length),duplicateCount};
+   continue;
+  }
+  candles.push(bar);
+ }
+ if(candles.length<minimumCandles)return {...empty("insufficient",invalid.length),candles,duplicateCount};
+ const first=candles[0].epoch,last=candles[candles.length-1].epoch;
+ const interiorInvalid=invalid.some(b=>b.epoch>=first&&b.epoch<=last);
+ if(interiorInvalid)return {...empty("invalid",invalid.length),candles,duplicateCount};
+ const boundaryInvalidCount=invalid.length;
+ const newest=candles[candles.length-1];
+ if(nowEpoch-(newest.epoch+timeframeSeconds)>timeframeSeconds*maximumAgeIntervals)return {...empty("stale",invalid.length),candles,duplicateCount,boundaryInvalidCount};
+ let gapCount=0;
+ for(let i=1;i<candles.length;i++){
+  const delta=candles[i].epoch-candles[i-1].epoch;
+  if(delta<=0)return {...empty("invalid",invalid.length),candles,duplicateCount,boundaryInvalidCount};
+  if(delta>timeframeSeconds)gapCount+=Math.max(1,Math.round(delta/timeframeSeconds)-1);
+ }
+ let segmentStart=candles.length-1;
+ while(segmentStart>0&&candles[segmentStart].epoch-candles[segmentStart-1].epoch===timeframeSeconds)segmentStart--;
+ const analysisCandles=candles.slice(segmentStart);
+ if(analysisCandles.length<minimumCandles)return {candles,analysisCandles,valid:false,reason:"insufficient_contiguous",gapCount,duplicateCount,invalidCount:invalid.length,boundaryInvalidCount};
+ return {candles,analysisCandles,valid:true,reason:null,gapCount,duplicateCount,invalidCount:invalid.length,boundaryInvalidCount};
 }
