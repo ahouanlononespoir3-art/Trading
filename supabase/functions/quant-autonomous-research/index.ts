@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { normalizeCandleSeries } from "../../../src/lib/engine/candle-series.ts";
+import { getMarketScanHealth } from "../../../src/lib/engine/market-scan.ts";
 import { classifyMarketRegime } from "../../../src/lib/engine/market-regime.ts";
 import { evaluateLatestDiscoverySignal, type DiscoveryFamily } from "../../../src/lib/engine/strategy-discovery.ts";
 
@@ -107,7 +108,8 @@ Deno.serve(async(req:Request)=>{
   for(let i=0;i<rows.length;i+=100){const result=await rest("quant1_research_candidates?on_conflict=research_run_id,symbol,timeframe,strategy_key,candle_at",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=representation"},body:JSON.stringify(rows.slice(i,i+100))});saved+=Array.isArray(result)?result.length:0;}
   const status=markets.length===0||failed>=markets.length*FRAMES.length?"failed":failed?"partial":"completed";
   await rest("autonomous_research_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status,completed_at:new Date().toISOString(),markets_total:allMarkets.length,markets_scanned:scanned,tasks_total:markets.length*FRAMES.length,tasks_failed:failed,candidates_generated:saved,metadata:{worker:"quant-autonomous-research",history_requests_ok:historyOk,ticks_ok:ticksOk,market_cap:30,catalogue_total:allMarkets.length,market_offset:marketOffset,next_market_cursor:nextCursor,timeframes:FRAMES.map(x=>x.name),candidate_status:"RESEARCH_ONLY",promotion_gate:"autonomous-strategy-validation",live_orders:false,candle_gap_frames:candleGapFrames,candle_gap_intervals:candleGapIntervals,analysis_skipped_quality_or_regime:analysisSkipped,market_regime_distribution:regimeDistribution,failed_task_samples:failedTasks.slice(0,30)}})});
-  await rest("autonomous_engine_state?engine_id=eq.QUANT_1",{method:"PATCH",body:JSON.stringify({status:failed?"degraded":"idle",settings:{...(claimed[0]?.settings||{}),quant1_market_cursor:nextCursor},last_completed_at:new Date().toISOString(),last_error:failed?failed+" tâches en échec":null,updated_at:new Date().toISOString()})});
+  const engineHealth=getMarketScanHealth(failed,markets.length*FRAMES.length);
+  await rest("autonomous_engine_state?engine_id=eq.QUANT_1",{method:"PATCH",body:JSON.stringify({status:engineHealth.status,settings:{...(claimed[0]?.settings||{}),quant1_market_cursor:nextCursor},last_completed_at:new Date().toISOString(),last_error:engineHealth.lastError,updated_at:new Date().toISOString()})});
   return Response.json({status,engine:"QUANT_1",markets_total:markets.length,markets_scanned:scanned,history_ok:historyOk,ticks_ok:ticksOk,candidates_saved:saved,tasks_failed:failed,candidate_status:"RESEARCH_ONLY",catalogue_total:allMarkets.length,market_offset:marketOffset,next_market_cursor:nextCursor,analysis_skipped_quality_or_regime:analysisSkipped,market_regime_distribution:regimeDistribution,failed_task_samples:failedTasks.slice(0,30)});
  }catch(error){
   await rest("autonomous_research_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status:"failed",completed_at:new Date().toISOString(),metadata:{error:String(error)}})}).catch(()=>{});
