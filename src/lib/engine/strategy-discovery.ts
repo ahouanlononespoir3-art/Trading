@@ -1,4 +1,5 @@
 import type { MarketCandle } from "./types.ts";
+import { normalizeCandleSeries } from "./candle-series.ts";
 
 export type DiscoveryFamily = "EMA_TREND" | "RSI_REVERSAL" | "BREAKOUT";
 export type DiscoveryMetrics = {
@@ -120,7 +121,7 @@ function validCandles(c: MarketCandle[], timeframe: number): boolean {
   return Array.isArray(c)&&c.length>=400&&Number.isSafeInteger(timeframe)&&timeframe>0&&c.every((v,i)=>
     !!v&&Number.isSafeInteger(v.epoch)&&v.epoch>0&&v.epoch%timeframe===0&&[v.open,v.high,v.low,v.close].every(Number.isFinite)&&
     v.open>0&&v.low>0&&v.close>0&&v.high>=Math.max(v.open,v.low,v.close)&&v.low<=Math.min(v.open,v.high,v.close)&&
-    (!i||(v.epoch-c[i-1].epoch>=timeframe&&v.epoch-c[i-1].epoch<=Math.max(timeframe,72*60*60))));
+    (!i||v.epoch-c[i-1].epoch===timeframe));
 }
 function passes(m: DiscoveryMetrics, minimumTrades: number): boolean {
   return m.trades>=minimumTrades&&m.expectancyR!==null&&m.expectancyR>0.02&&m.netR>0&&
@@ -129,11 +130,16 @@ function passes(m: DiscoveryMetrics, minimumTrades: number): boolean {
 
 /** Autonomous, deterministic strategy discovery. It never promotes a strategy into live execution. */
 export function discoverStrategies(input: {symbol:string;timeframeSeconds:number;candles:MarketCandle[];costR?:number;minimumTrades?:number}): StrategyDiscoveryResult {
-  const {symbol,timeframeSeconds,candles}=input, costR=input.costR??0.04, minimumTrades=input.minimumTrades??8;
-  const base={symbol,timeframeSeconds,candlesUsed:Array.isArray(candles)?candles.length:0,candidatesEvaluated:0,candidatesSurvivingValidation:0,
+  const {symbol,timeframeSeconds}=input, rawCandles=input.candles, costR=input.costR??0.04, minimumTrades=input.minimumTrades??8;
+  const base={symbol,timeframeSeconds,candlesUsed:Array.isArray(rawCandles)?rawCandles.length:0,candidatesEvaluated:0,candidatesSurvivingValidation:0,
     selected:null as DiscoveredStrategy|null,leaderboard:[] as DiscoveredStrategy[],split:{discoveryCandles:0,validationCandles:0,holdoutCandles:0},
     costR,stressedCostR:costR*1.5+0.02,limitations:LIMITATIONS};
-  if(!symbol||!Number.isSafeInteger(minimumTrades)||minimumTrades<3||!Number.isFinite(costR)||costR<0)return {...base,status:"INVALID_INPUT"};
+  if(!symbol||!Number.isSafeInteger(timeframeSeconds)||timeframeSeconds<=0||!Array.isArray(rawCandles)||!Number.isSafeInteger(minimumTrades)||minimumTrades<3||!Number.isFinite(costR)||costR<0)return {...base,status:"INVALID_INPUT"};
+  const latestEpoch=rawCandles.reduce((latest,candle)=>Math.max(latest,Number(candle?.epoch)||0),0);
+  const normalized=normalizeCandleSeries(rawCandles,timeframeSeconds,latestEpoch+timeframeSeconds,400);
+  if(!normalized.valid)return {...base,candlesUsed:normalized.analysisCandles.length||normalized.candles.length,status:"INSUFFICIENT_DATA"};
+  const candles=normalized.analysisCandles;
+  base.candlesUsed=candles.length;
   if(!validCandles(candles,timeframeSeconds))return {...base,status:"INSUFFICIENT_DATA"};
   const discoveryEnd=Math.floor(candles.length*.6), validationEnd=Math.floor(candles.length*.8);
   base.split={discoveryCandles:discoveryEnd,validationCandles:validationEnd-discoveryEnd,holdoutCandles:candles.length-validationEnd};
@@ -172,7 +178,12 @@ export function discoverStrategies(input: {symbol:string;timeframeSeconds:number
 export function evaluateLatestDiscoverySignal(input:{
  family:DiscoveryFamily;parameters:Record<string,number|string>;candles:MarketCandle[];timeframeSeconds:number;
 }):{direction:"long"|"short";risk:number;rewardRisk:number;signalCandleAt:number}|null{
- const {family,parameters,candles}=input;
+ const {family,parameters}=input,rawCandles=input.candles;
+ if(!Array.isArray(rawCandles)||!Number.isSafeInteger(input.timeframeSeconds)||input.timeframeSeconds<=0)return null;
+ const latestEpoch=rawCandles.reduce((latest,candle)=>Math.max(latest,Number(candle?.epoch)||0),0);
+ const normalized=normalizeCandleSeries(rawCandles,input.timeframeSeconds,latestEpoch+input.timeframeSeconds,400);
+ if(!normalized.valid)return null;
+ const candles=normalized.analysisCandles;
  if(!validCandles(candles,input.timeframeSeconds))return null;
  const index=candles.length-1;
  const closes=candles.map(v=>v.close),indicators=new Map<string,number[]>();
