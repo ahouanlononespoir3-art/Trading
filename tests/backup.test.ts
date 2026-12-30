@@ -12,6 +12,9 @@ test("application backup gzip round-trips and checksum is stable",async()=>{
 test("backup validator accepts only the known table allowlist",()=>{
  const tables=Object.fromEntries(BACKUP_TABLES.map(spec=>[spec.name,[]]));
  assert.equal(isValidBackup({format:BACKUP_FORMAT,created_at:new Date(0).toISOString(),tables}),true);
+ assert.ok(BACKUP_TABLES.some(spec=>spec.name==="autonomous_model_versions"));
+ assert.ok(BACKUP_TABLES.some(spec=>spec.name==="autonomous_research_events"));
+ assert.ok(BACKUP_TABLES.some(spec=>spec.name==="autonomous_strategy_observations"));
  assert.equal(isValidBackup({format:BACKUP_FORMAT,created_at:"2026-01-01T00:00:00Z",tables:{unexpected_table:[]}}),false);
  assert.equal(isValidBackup({format:BACKUP_FORMAT,created_at:"not-a-date",tables}),false);
  assert.equal(isValidBackup({format:"unknown",created_at:"now",tables}),false);
