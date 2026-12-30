@@ -60,7 +60,7 @@ test("rejects discontinuous OHLC history instead of bridging missing bars", () =
 
 test("validated strategy variants generate a next-bar-open candidate without lookahead",()=>{
  const history=Array.from({length:401},(_,i)=>{const open=100+i*.1;return {epoch:900000+i*900,open,high:open+.05,low:open-.02,close:open+.08};});
- const signal=generateLatestDiscoverySignal({family:"BREAKOUT",parameters:{lookback:10,rewardRisk:2,stopAtr:1.5,holdBars:12},candles:history});
+ const signal=generateLatestDiscoverySignal({family:"BREAKOUT",parameters:{lookback:10,rewardRisk:2,stopAtr:1.5,holdBars:12},candles:history,timeframeSeconds:900});
  assert.ok(signal);
  assert.equal(signal?.direction,"long");
  assert.equal(signal?.entry,history[400].open);
