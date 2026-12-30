@@ -81,7 +81,7 @@ Deno.serve(async(req:Request)=>{
        const strategyKey=nextVersion>1?clean(baseKey+"_v"+nextVersion):baseKey;
        const parameters={...selected.parameters,symbol:first.symbol,timeframe:first.timeframe,variant_id:selected.id,variant_lab:true};
        const inserted=await rest("autonomous_strategies",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify([{
-        engine_id:source.engine,strategy_key:strategyKey,family:selected.family,version:1,parameters,status:"discovered",
+        engine_id:source.engine,strategy_key:strategyKey,family:selected.family,version:nextVersion,parameters,status:"discovered",
         discovery_metrics:selected.discovery,validation_metrics:selected.validation,holdout_metrics:selected.holdout,stress_metrics:selected.stressedHoldout,
         rejection_reasons:[],approval_evidence:{source:"autonomous_variant_lab",symbol:first.symbol,timeframe:first.timeframe,
          selected_variant:selected.id,split:discovery.split,costR:discovery.costR,stressedCostR:discovery.stressedCostR,
