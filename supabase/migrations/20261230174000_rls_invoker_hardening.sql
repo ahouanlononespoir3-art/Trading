@@ -29,6 +29,11 @@ create policy autonomous_strategy_paper_trades_owner_select on public.autonomous
 revoke all on table public.autonomous_strategy_paper_trades from public,anon,authenticated;
 grant select on public.autonomous_strategy_paper_trades to authenticated;
 
+-- Public sequences can otherwise be consumed directly even when their tables use RLS.
+revoke all on all sequences in schema public from public,anon,authenticated;
+grant usage,select,update on all sequences in schema public to service_role;
+alter default privileges in schema public revoke all on sequences from public,anon,authenticated;
+
 -- Public signal feed exposes only safe signal fields, and only while a signal is confirmed and unexpired.
 alter table public.engine_confirmed_signals enable row level security;
 drop policy if exists engine_confirmed_signals_public_confirmed_select on public.engine_confirmed_signals;
