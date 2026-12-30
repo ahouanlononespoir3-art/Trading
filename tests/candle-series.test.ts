@@ -7,6 +7,11 @@ test("isolates indicator input after a multi-day data gap",()=>{
  const r=normalizeCandleSeries(a,60,a.at(-1)!.epoch+60,60);
  assert.equal(r.valid,true);assert.equal(r.candles.length,120);assert.equal(r.analysisCandles.length,60);assert.equal(r.gapCount,Math.round((a[60].epoch-a[59].epoch)/60)-1);
 });
+test("does not bridge a short market-session gap",()=>{
+ const a=bars(120);for(let i=60;i<a.length;i++)a[i].epoch+=2*60*60;
+ const r=normalizeCandleSeries(a,60,a.at(-1)!.epoch+60,60);
+ assert.equal(r.valid,true);assert.equal(r.analysisCandles.length,60);assert.ok(r.gapCount>0);
+});
 test("rejects insufficient, stale and too-short continuous histories",()=>{
  assert.equal(normalizeCandleSeries(bars(20),60,bars(20).at(-1)!.epoch+60).reason,"insufficient");
  assert.equal(normalizeCandleSeries(bars(100),60,bars(100).at(-1)!.epoch+600).reason,"stale");
