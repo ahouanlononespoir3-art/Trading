@@ -97,9 +97,13 @@ Deno.serve(async(req:Request)=>{
     const strategy=strategies.find(s=>s.id===id)!;
     const variantLab=strategy.parameters?.variant_lab===true&&strategy.approval_evidence?.source==="autonomous_variant_lab";
     const variantDiscovery=strategy.discovery_metrics||{},variantValidation=strategy.validation_metrics||{},variantHoldout=strategy.holdout_metrics||{},variantStress=strategy.stress_metrics||{};
+    const variantWalkForward=Array.isArray(strategy.approval_evidence?.walk_forward)?strategy.approval_evidence!.walk_forward as any[]:[];
+    const variantWalkForwardPasses=variantWalkForward.filter(f=>Number(f.trades)>=5&&Number(f.expectancyR)>0.02&&(f.profitFactor===null||Number(f.profitFactor)>=1.1)&&Number(f.maxDrawdownR)<Math.max(8,Number(f.netR)*1.5)).length;
+    const variantStressProfitFactor=variantStress.profitFactor===null?99:num(variantStress.profitFactor);
     const variantLabPass=variantLab&&strategy.approval_evidence?.holdout_approved===true&&
       num(variantDiscovery.trades)>=8&&num(variantValidation.trades)>=8&&num(variantHoldout.trades)>=8&&
-      num(variantStress.expectancyR)>0&&num(variantStress.profitFactor)>=1.05&&num(variantStress.maxDrawdownR)<=8&&num(variantStress.netR)>0;
+      variantWalkForward.length===3&&variantWalkForwardPasses>=2&&
+      num(variantStress.expectancyR)>0&&variantStressProfitFactor>=1.05&&num(variantStress.maxDrawdownR)<=8&&num(variantStress.netR)>0;
     if(normal.discovery.trades<30)blockers.push("30 trades de découverte minimum");
     if(normal.validation.trades<20)blockers.push("20 trades de validation minimum");
     if(normal.holdout.trades<30)blockers.push("30 trades holdout minimum");
