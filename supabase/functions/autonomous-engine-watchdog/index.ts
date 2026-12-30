@@ -3,6 +3,7 @@ import { sendTelegramNotification } from "../_shared/telegram.ts";
 type Engine="DERIV"|"QUANT_1";
 type State={engine_id:Engine;enabled:boolean;status:string;last_started_at:string|null;last_completed_at:string|null;last_error:string|null};
 type Run={id:string;status:string;started_at:string;completed_at:string|null;tasks_failed:number;metadata:Record<string,unknown>};
+type DerivLease={last_started_at:string|null;lease_expires_at:string|null};
 const POLICIES:{engine:Engine;table:string;intervalMinutes:number;staleMinutes:number}[]=[
  {engine:"DERIV",table:"deriv_scan_runs",intervalMinutes:10,staleMinutes:25},
  {engine:"QUANT_1",table:"autonomous_research_runs",intervalMinutes:15,staleMinutes:35}
@@ -27,12 +28,15 @@ Deno.serve(async(req:Request)=>{
   const runFilter=policy.engine==="QUANT_1"?"&engine_id=eq.QUANT_1":"";
   const runs=await rest(policy.table+"?select=id,status,started_at,completed_at,tasks_failed,metadata"+runFilter+"&order=started_at.desc&limit=1") as Run[];
   const run=runs[0];
-  const startedValues=[Date.parse(state.last_started_at||""),Date.parse(run?.started_at||"")].filter(Number.isFinite);
+  const leases=policy.engine==="DERIV"?await rest("deriv_worker_state?id=eq.1&select=last_started_at,lease_expires_at") as DerivLease[]:[];
+  const lease=leases[0];
+  const leaseActive=policy.engine==="DERIV"&&Date.parse(lease?.lease_expires_at||"")>now;
+  const startedValues=[Date.parse(state.last_started_at||""),Date.parse(run?.started_at||""),Date.parse(lease?.last_started_at||"")].filter(Number.isFinite);
   const completedValues=[Date.parse(state.last_completed_at||""),Date.parse(run?.completed_at||"")].filter(Number.isFinite);
   const started=startedValues.length?Math.max(...startedValues):NaN;
   const completed=completedValues.length?Math.max(...completedValues):NaN;
   const lastActivity=Math.max(started,completed);
-  const runningTooLong=(run?.status==="running"||(state.status==="running"&&(!Number.isFinite(completed)||completed<started)))&&Number.isFinite(started)&&now-started>20*60_000;
+  const runningTooLong=!leaseActive&&(run?.status==="running"||(state.status==="running"&&(!Number.isFinite(completed)||completed<started)))&&Number.isFinite(started)&&now-started>20*60_000;
   const stale=!Number.isFinite(lastActivity)||now-lastActivity>policy.staleMinutes*60_000;
   let nextStatus=state.status,nextError=state.last_error;
   if(runningTooLong||stale){nextStatus="degraded";nextError=runningTooLong?"Tâche bloquée détectée par la surveillance autonome.":"Aucune exécution récente dans le délai de surveillance.";}
