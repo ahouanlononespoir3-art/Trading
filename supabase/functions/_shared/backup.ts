@@ -1,0 +1,69 @@
+export const BACKUP_FORMAT="trading-application-backup-v1";
+export const BACKUP_TABLES=[
+ {name:"autonomous_engine_state",conflict:"engine_id",order:"engine_id.asc"},
+ {name:"virtual_portfolios",conflict:"engine_id",order:"engine_id.asc"},
+ {name:"autonomous_strategies",conflict:"id",order:"id.asc"},
+ {name:"engine_confirmed_signals",conflict:"id",order:"id.asc"},
+ {name:"autonomous_research_runs",conflict:"id",order:"id.asc",filter:"started_at=gte."},
+ {name:"deriv_scan_runs",conflict:"id",order:"id.asc",filter:"started_at=gte."},
+ {name:"virtual_positions",conflict:"id",order:"id.asc"},
+ {name:"autonomous_strategy_observations",conflict:"id",order:"id.asc"},
+ {name:"autonomous_strategy_paper_trades",conflict:"id",order:"id.asc"},
+ {name:"autonomous_strategy_variant_runs",conflict:"id",order:"id.asc",filter:"created_at=gte."},
+ {name:"deriv_strategy_candidates",conflict:"id",order:"id.asc",filter:"created_at=gte."},
+ {name:"quant1_research_candidates",conflict:"id",order:"id.asc",filter:"created_at=gte."},
+ {name:"autonomous_research_events",conflict:"id",order:"id.asc",filter:"created_at=gte."},
+ {name:"telegram_notification_events",conflict:"id",order:"id.asc",filter:"created_at=gte."}
+] as const;
+export const RESTORE_ORDER=[
+ "autonomous_engine_state","virtual_portfolios","autonomous_strategies","engine_confirmed_signals",
+ "autonomous_research_runs","deriv_scan_runs","virtual_positions","autonomous_strategy_observations",
+ "autonomous_strategy_paper_trades","autonomous_strategy_variant_runs","deriv_strategy_candidates",
+ "quant1_research_candidates","autonomous_research_events","telegram_notification_events"
+];
+export async function sha256Hex(bytes:Uint8Array):Promise<string>{
+ const digest=await crypto.subtle.digest("SHA-256",bytes);
+ return [...new Uint8Array(digest)].map(v=>v.toString(16).padStart(2,"0")).join("");
+}
+export async function gzip(bytes:Uint8Array):Promise<Uint8Array>{
+ const stream=new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"));
+ return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+export async function gunzip(bytes:Uint8Array):Promise<Uint8Array>{
+ const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+ return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+export async function fetchTablePages(base:string,key:string,table:string,order:string,filter:string|null,cutoff:string):Promise<any[]>{
+ const rows:any[]=[],headers={apikey:key,Authorization:"Bearer "+key};
+ for(let offset=0;offset<100000;offset+=1000){
+  const query="select=*&order="+encodeURIComponent(order)+(filter?"&"+filter+encodeURIComponent(cutoff):"");
+  const response=await fetch(base+"/rest/v1/"+table+"?"+query,{headers:{...headers,Range:offset+"-"+(offset+999)},cache:"no-store"});
+  const body=await response.text();
+  if(!response.ok)throw new Error(table+" HTTP "+response.status+": "+body.slice(0,180));
+  const page=body?JSON.parse(body):[];
+  if(!Array.isArray(page))throw new Error(table+" returned a non-array response");
+  rows.push(...page);
+  if(page.length<1000)break;
+ }
+ return rows;
+}
+export async function upsertTablePages(base:string,key:string,table:string,conflict:string,rows:any[]):Promise<number>{
+ const headers={apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"};
+ let restored=0;
+ for(let i=0;i<rows.length;i+=100){
+  const response=await fetch(base+"/rest/v1/"+table+"?on_conflict="+encodeURIComponent(conflict),{
+   method:"POST",headers:{...headers,Prefer:"resolution=merge-duplicates,return=minimal"},
+   body:JSON.stringify(rows.slice(i,i+100)),cache:"no-store"
+  });
+  const body=await response.text();
+  if(!response.ok)throw new Error(table+" restore HTTP "+response.status+": "+body.slice(0,180));
+  restored+=Math.min(100,rows.length-i);
+ }
+ return restored;
+}
+export function isValidBackup(value:any):boolean{
+ return !!value&&value.format===BACKUP_FORMAT&&typeof value.created_at==="string"&&
+  !!value.tables&&typeof value.tables==="object"&&!Array.isArray(value.tables)&&
+  Object.keys(value.tables).every(name=>BACKUP_TABLES.some(t=>t.name===name))&&
+  Object.values(value.tables).every(rows=>Array.isArray(rows));
+}
