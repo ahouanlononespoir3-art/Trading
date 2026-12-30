@@ -41,6 +41,9 @@ Deno.serve(async(req:Request)=>{
     const rows=payload.tables[table]||[];
     let safeRows=(table==="virtual_portfolio_equity_snapshots"||table==="virtual_portfolio_currency_events")
      ?rows.map(({id,...row}:any)=>row):rows;
+    if(table==="engine_confirmed_signals"){
+     safeRows=rows.map(({portfolio_position_id,...row}:any)=>({...row,portfolio_position_id:null}));
+    }
     if(table==="autonomous_engine_incidents"){
      const eligible:any[]=[];
      for(const incident of safeRows){
@@ -53,6 +56,14 @@ Deno.serve(async(req:Request)=>{
      safeRows=eligible;
     }
     restored[table]=await upsertTablePages(base,key,table,spec.conflict,safeRows);
+   }
+   for(const signal of (payload.tables.engine_confirmed_signals||[])){
+    if(!signal.portfolio_position_id)continue;
+    const positions=await rest("virtual_positions?engine_id=eq."+encodeURIComponent(String(signal.engine_id))+"&signal_id=eq."+encodeURIComponent(String(signal.signal_key))+"&select=id&limit=1") as any[];
+    if(!positions.length){errors.push("Position virtuelle absente pour le signal "+String(signal.signal_key));continue;}
+    await rest("engine_confirmed_signals?engine_id=eq."+encodeURIComponent(String(signal.engine_id))+"&signal_key=eq."+encodeURIComponent(String(signal.signal_key)),{
+     method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({portfolio_position_id:positions[0].id})
+    });
    }
   }catch(error){errors.push(String(error).slice(0,500));}
   const status=errors.length?"failed":"completed";
