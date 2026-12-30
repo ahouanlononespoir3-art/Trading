@@ -68,7 +68,7 @@ declare
  v_strategy public.autonomous_strategies%rowtype;
  v_settings jsonb:='{}'::jsonb;
  v_snapshot public.virtual_portfolio_equity_snapshots%rowtype;
- v_equity numeric;v_floating numeric;v_open_risk numeric;v_risk_budget numeric;
+ v_equity numeric;v_floating numeric;v_open_risk numeric;v_risk_budget numeric;v_open_count integer:=0;
  v_cap numeric;v_distance numeric;v_quantity numeric;v_count integer:=0;
  v_base_pct numeric:=0.5;v_portfolio_cap_pct numeric:=2;v_max_positions integer:=4;
  v_drawdown_factor numeric:=1;v_quality_factor numeric:=0.25;v_drawdown numeric:=0;
@@ -130,8 +130,8 @@ begin
    select coalesce(sum(floating_pnl),0) into v_floating from public.virtual_positions where engine_id=p_engine_id and status='OPEN';
    v_equity:=v_portfolio.initial_capital+v_portfolio.realized_pnl+v_floating;
    select coalesce(sum(risk_budget),0) into v_open_risk from public.virtual_positions where engine_id=p_engine_id and status='OPEN';
-   select count(*) into v_max_positions from public.virtual_positions where engine_id=p_engine_id and status='OPEN';
-   if v_equity<=0 or v_drawdown_factor<=0 or v_max_positions>=greatest(1,least(10,coalesce((v_settings->>'max_open_positions')::integer,4))) then
+   select count(*) into v_open_count from public.virtual_positions where engine_id=p_engine_id and status='OPEN';
+   if v_equity<=0 or v_drawdown_factor<=0 or v_open_count>=v_max_positions then
      update public.engine_confirmed_signals set portfolio_status='SKIPPED_RISK' where id=v_signal.id; continue;
    end if;
    v_cap:=greatest(0,v_equity*v_portfolio_cap_pct/100-v_open_risk);
@@ -146,7 +146,7 @@ begin
      jsonb_build_object('sizing_model','engine_adaptive_normalized_virtual_units','risk_base_percent_cap',v_base_pct,
        'aggregate_risk_cap_percent',v_portfolio_cap_pct,'strategy_quality_factor',v_quality_factor,
        'drawdown_factor',v_drawdown_factor,'drawdown_percent',v_drawdown,'snapshot_at',v_snapshot.captured_minute,
-       'max_open_positions',v_max_positions,'point_value_basis','normalized_price_unit',
+       'max_open_positions',v_max_positions,'open_positions_before_allocation',v_open_count,'point_value_basis','normalized_price_unit',
        'strategy_key',v_signal.strategy_key,'strategy_version',v_signal.strategy_version))
    on conflict(engine_id,signal_id) do nothing returning id into v_signal.portfolio_position_id;
    if v_signal.portfolio_position_id is null then
