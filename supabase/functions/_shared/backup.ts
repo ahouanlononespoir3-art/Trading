@@ -49,14 +49,14 @@ export async function fetchTablePages(base:string,key:string,table:string,order:
 export async function upsertTablePages(base:string,key:string,table:string,conflict:string,rows:any[]):Promise<number>{
  const headers={apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"};
  let restored=0;
- for(let i=0;i<rows.length;i+=100){
+ for(let i=0;i<rows.length;i+=500){
   const response=await fetch(base+"/rest/v1/"+table+"?on_conflict="+encodeURIComponent(conflict),{
    method:"POST",headers:{...headers,Prefer:"resolution=merge-duplicates,return=minimal"},
-   body:JSON.stringify(rows.slice(i,i+100)),cache:"no-store"
+   body:JSON.stringify(rows.slice(i,i+500)),cache:"no-store"
   });
   const body=await response.text();
   if(!response.ok)throw new Error(table+" restore HTTP "+response.status+": "+body.slice(0,180));
-  restored+=Math.min(100,rows.length-i);
+  restored+=Math.min(500,rows.length-i);
  }
  return restored;
 }
