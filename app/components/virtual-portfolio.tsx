@@ -18,7 +18,7 @@ export default function VirtualPortfolio({engineId,view="active"}:{engineId:Engi
  const realizedToday=closed.filter(p=>p.closed_at&&new Date(p.closed_at).toLocaleDateString("en-CA")===today).reduce((s,p)=>s+num(p.realized_pnl),0);
  const dailyLoss=Math.max(0,-(Math.min(0,realizedToday)+Math.min(0,floating)));
  const dailyLossPct=equity>0?dailyLoss/equity*100:0;
- const drawdownPct=num(portfolio?.initial_capital)>0?Math.max(0,(num(portfolio?.initial_capital)-equity)/num(portfolio?.initial_capital)*100):0;
+ const drawdownPct=useMemo(()=>{const initial=num(portfolio?.initial_capital);if(initial<=0)return 0;let curve=initial,peak=initial,maxDrawdown=0;const chronological=[...closed].filter(p=>p.closed_at).sort((a,b)=>Date.parse(a.closed_at!)-Date.parse(b.closed_at!));for(const position of chronological){curve+=num(position.realized_pnl);peak=Math.max(peak,curve);maxDrawdown=Math.max(maxDrawdown,(peak-curve)/Math.max(peak,1)*100);}peak=Math.max(peak,equity);maxDrawdown=Math.max(maxDrawdown,(peak-equity)/Math.max(peak,1)*100);return maxDrawdown;},[portfolio?.initial_capital,closed,equity]);
  const shown=view==="history"?closed:open;
  return <section className="vp-card" aria-label={"Portefeuille virtuel "+engineId}>
   <div className="vp-heading"><div><span className="vp-kicker">{engineId==="DERIV"?"DERIV INTELLIGENCE":"QUANT 1"} · SIMULATION</span><h2>{view==="history"?"Historique des positions":"Portefeuille simulé"}</h2></div><span className="vp-muted">PUBLIC · LECTURE SEULE</span></div>
