@@ -2,7 +2,7 @@ export const BACKUP_FORMAT="trading-application-backup-v1";
 export const BACKUP_TABLES=[
  {name:"autonomous_engine_state",conflict:"engine_id",order:"engine_id.asc"},
  {name:"virtual_portfolios",conflict:"engine_id",order:"engine_id.asc"},
- {name:"virtual_portfolio_equity_snapshots",conflict:"engine_id,captured_minute",order:"captured_minute.asc,engine_id.asc"},
+ {name:"virtual_portfolio_equity_snapshots",conflict:"engine_id,captured_minute",order:"captured_minute.asc,engine_id.asc",filter:"captured_minute=gte.",days:30},
  {name:"virtual_portfolio_currency_events",conflict:"engine_id,converted_at",order:"converted_at.asc,engine_id.asc"},
  {name:"autonomous_strategies",conflict:"id",order:"id.asc"},
  {name:"engine_confirmed_signals",conflict:"id",order:"id.asc"},
