@@ -42,7 +42,7 @@ Dernière mise à jour : 2026-12-30 (UTC)
 9. Le RPC de portefeuille doit être accessible uniquement au propriétaire authentifié ; le flux public ne reçoit que les champs nécessaires des signaux confirmés et non expirés.
 
 ## Blocages et dépendances externes
-- Les migrations de la branche ne sont pas encore appliquées à la base de production ; aucune vérification live des nouvelles tables/fonctions n'est donc possible sans déploiement autorisé.
+- Les migrations de la branche ne sont pas encore appliquées à la base de production ; aucune vérification live des nouvelles tables/fonctions n'est donc possible sans déploiement autorisé. L'audit Supabase a aussi détecté que le schéma live conserve encore l'ancien RPC portefeuille exécutable par anon et les anciens RPC internes ; la migration de durcissement 17400 corrige ces accès, mais la correction ne sera effective en production qu'après livraison autorisée.
 - La configuration Supabase Auth « leaked password protection » est désactivée dans l'environnement actuellement audité.
 - Le statut de rétention des sauvegardes natives Supabase/PITR et un test de restauration complète ne sont pas vérifiés.
 - Le template email OTP Supabase doit être vérifié pour garantir l'envoi d'un code numérique.
