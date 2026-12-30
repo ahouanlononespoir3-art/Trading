@@ -1,5 +1,6 @@
 import { normalizeCandleSeries } from "../../../src/lib/engine/candle-series.ts";
 import { classifyMarketRegime } from "../../../src/lib/engine/market-regime.ts";
+import { evaluateLatestDiscoverySignal, type DiscoveryFamily } from "../../../src/lib/engine/strategy-discovery.ts";
 
 Deno.serve(async (req: Request) => {
  if (req.method !== "POST") return Response.json({error:"POST requis"},{status:405});
@@ -28,6 +29,7 @@ Deno.serve(async (req: Request) => {
   const allMarkets=list.filter((s:any)=>!s.is_trading_suspended&&isSynthetic(s)).map((s:any)=>({name:String(s.display_name||s.underlying_symbol_name||s.symbol||""),symbol:String(s.underlying_symbol||s.symbol||"")})).filter((m:any)=>m.symbol);
   const uniqueMarkets=Array.from(new Map<string,{name:string;symbol:string}>(allMarkets.map((m:any)=>[m.symbol,m] as [string,{name:string;symbol:string}])).values());
   const engineState=(await rest("autonomous_engine_state?engine_id=eq.DERIV&select=settings"))[0]||{settings:{}};
+  const variantStrategies=await rest("autonomous_strategies?engine_id=eq.DERIV&status=in.(discovered,paper,active)&select=strategy_key,family,version,status,parameters&limit=2000") as any[];
   const cursorRaw=Number(engineState.settings?.deriv_market_cursor||0);
   const marketOffset=uniqueMarkets.length?((Number.isSafeInteger(cursorRaw)?cursorRaw:0)%uniqueMarkets.length):0;
   const resolved=uniqueMarkets.length<=marketLimit?uniqueMarkets:[...uniqueMarkets.slice(marketOffset),...uniqueMarkets.slice(0,marketOffset)].slice(0,marketLimit);
