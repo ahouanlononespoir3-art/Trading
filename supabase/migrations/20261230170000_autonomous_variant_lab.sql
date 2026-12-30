@@ -21,7 +21,7 @@ create index if not exists autonomous_strategy_variant_runs_latest
  on public.autonomous_strategy_variant_runs(engine_id,symbol,timeframe,created_at desc);
 alter table public.autonomous_strategy_variant_runs enable row level security;
 revoke all on public.autonomous_strategy_variant_runs from public,anon,authenticated;
-grant select,insert,update on public.autonomous_strategy_variant_runs to service_role;
+grant select,insert,update,delete on public.autonomous_strategy_variant_runs to service_role;
 
 create or replace function public.get_variant_lab_market_series(p_symbol_limit integer default 20)
 returns table(symbol text,timeframe text,candle_at timestamptz,open numeric,high numeric,low numeric,close numeric)
