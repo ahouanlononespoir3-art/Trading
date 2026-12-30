@@ -18,7 +18,7 @@ Deno.serve(async(req:Request)=>{
   const response=await fetch(base+"/rest/v1/"+path,{...init,headers:{...headers,...(init.headers||{})},cache:"no-store"});
   const body=await response.text();if(!response.ok)throw new Error("DB "+response.status+" "+body.slice(0,220));return body?JSON.parse(body):null;
  };
- const seriesRows=await rest("rpc/get_variant_lab_market_series",{method:"POST",body:JSON.stringify({p_symbol_limit:12})}) as SeriesRow[];
+ const seriesRows=await rest("rpc/get_variant_lab_market_series",{method:"POST",body:JSON.stringify({p_symbol_limit:20})}) as SeriesRow[];
  const runId=crypto.randomUUID(),now=Date.now(),results:any[]=[];
  await rest("autonomous_strategy_variant_runs?created_at=lt."+encodeURIComponent(new Date(now-180*24*60*60*1000).toISOString()),{method:"DELETE",headers:{Prefer:"return=minimal"}});
  for(const engine of ENGINES){
