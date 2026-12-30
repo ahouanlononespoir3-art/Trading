@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { discoverStrategies, generateLatestDiscoverySignal } from "../src/lib/engine/strategy-discovery";
+import { discoverStrategies, evaluateLatestDiscoverySignal } from "../src/lib/engine/strategy-discovery";
 
 function candles(count=900) {
   let close=100;
@@ -58,12 +58,12 @@ test("rejects discontinuous OHLC history instead of bridging missing bars", () =
 });
 
 
-test("validated strategy variants generate a next-bar-open candidate without lookahead",()=>{
+test("validated strategy variants evaluate the latest closed candle and leave entry to the live quote",()=>{
  const history=Array.from({length:401},(_,i)=>{const open=100+i*.1;return {epoch:900000+i*900,open,high:open+.05,low:open-.02,close:open+.08};});
- const signal=generateLatestDiscoverySignal({family:"BREAKOUT",parameters:{lookback:10,rewardRisk:2,stopAtr:1.5,holdBars:12},candles:history,timeframeSeconds:900});
+ const signal=evaluateLatestDiscoverySignal({family:"BREAKOUT",parameters:{lookback:10,rewardRisk:2,stopAtr:1.5,holdBars:12},candles:history,timeframeSeconds:900});
  assert.ok(signal);
  assert.equal(signal?.direction,"long");
- assert.equal(signal?.entry,history[400].open);
- assert.equal(signal?.candleAt,history[399].epoch);
- assert.ok(signal!.stopLoss<signal!.entry&&signal!.takeProfit>signal!.entry);
+ assert.equal(signal?.signalCandleAt,history[400].epoch);
+ assert.equal(signal?.rewardRisk,2);
+ assert.ok(signal!.risk>0);
 });
