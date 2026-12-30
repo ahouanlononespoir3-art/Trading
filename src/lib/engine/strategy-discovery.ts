@@ -163,7 +163,7 @@ export function discoverStrategies(input: {symbol:string;timeframeSeconds:number
 
 /** Generate the next-bar-open virtual candidate for a previously validated rule variant. */
 export function generateLatestDiscoverySignal(input:{
- family:DiscoveryFamily;parameters:Record<string,number>;candles:MarketCandle[];
+ family:DiscoveryFamily;parameters:Record<string,number|string>;candles:MarketCandle[];
 }):{direction:"long"|"short";entry:number;stopLoss:number;takeProfit:number;candleAt:number;risk:number}|null{
  const {family,parameters,candles}=input;
  if(!validCandles(candles,Math.max(1,Math.round(candles.length>1?candles[1].epoch-candles[0].epoch:0))))return null;
@@ -172,10 +172,11 @@ export function generateLatestDiscoverySignal(input:{
  for(const period of [5,8,12,20,30])indicators.set("ema"+period,ema(closes,period));
  for(const period of [7,14])indicators.set("rsi"+period,rsi(closes,period));
  indicators.set("atr",atr(candles));
- const spec:Spec={id:"forward-"+family.toLowerCase(),family,parameters};
+ const numericParameters=Object.fromEntries(Object.entries(parameters).filter((entry):entry is [string,number]=>typeof entry[1]==="number")) as Record<string,number>;
+ const spec:Spec={id:"forward-"+family.toLowerCase(),family,parameters:numericParameters};
  const direction=signal(spec,index,candles,indicators);
- const risk=indicators.get("atr")![index]*Number(parameters.stopAtr||1.5);
- const entry=candles[index+1].open,rewardRisk=Number(parameters.rewardRisk||1.5);
+ const risk=indicators.get("atr")![index]*Number(numericParameters.stopAtr||1.5);
+ const entry=candles[index+1].open,rewardRisk=Number(numericParameters.rewardRisk||1.5);
  if(!direction||!Number.isFinite(risk)||risk<=0||!Number.isFinite(entry)||entry<=0||!Number.isFinite(rewardRisk)||rewardRisk<=0)return null;
  const stopLoss=entry-direction*risk,takeProfit=entry+direction*risk*rewardRisk;
  if(stopLoss<=0||takeProfit<=0)return null;
