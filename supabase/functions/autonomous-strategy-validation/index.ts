@@ -2,10 +2,10 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { sendTelegramNotification } from "../_shared/telegram.ts";
 import { evaluatePaperPromotion } from "../../../src/lib/engine/paper-execution.ts";
 
-type Candidate={id:number;symbol:string;market_name:string;timeframe:string;strategy?:string;strategy_key?:string;direction:string;entry:number|string;stop_loss:number|string;take_profit:number|string;candle_at:string;created_at:string};
+type Candidate={id:number;symbol:string;market_name:string;timeframe:string;strategy?:string;strategy_key?:string;direction:string;entry:number|string;stop_loss:number|string;take_profit:number|string;candle_at:string;created_at:string;market_regime?:string|null;regime_confidence?:number|null;regime_metrics?:Record<string,unknown>};
 type Candle={candle_at:string;open:number|string;high:number|string;low:number|string;close:number|string};
 type Strategy={id:string;engine_id:string;strategy_key:string;family:string;status:string;version:number;paper_started_at:string|null;activated_at:string|null};
-type Observation={engine_id:string;strategy_id:string;source_table:string;source_candidate_id:number;symbol:string;timeframe:string;direction:string;entry:number;stop_loss:number;take_profit:number;candidate_at:string;outcome:string;result_r:number|null;bars_to_resolution:number|null;resolved_at:string|null;data_quality:string};
+type Observation={engine_id:string;strategy_id:string;source_table:string;source_candidate_id:number;symbol:string;timeframe:string;direction:string;entry:number;stop_loss:number;take_profit:number;candidate_at:string;outcome:string;result_r:number|null;bars_to_resolution:number|null;resolved_at:string|null;data_quality:string;market_regime:string|null;regime_confidence:number|null;regime_metrics:Record<string,unknown>};
 const SOURCES=[{engine:"DERIV",table:"deriv_strategy_candidates",key:"strategy"},{engine:"QUANT_1",table:"quant1_research_candidates",key:"strategy_key"}] as const;
 const norm=(s:string)=>s.toLowerCase().replace(/[^a-z0-9_]+/g,"_").slice(0,100);
 const num=(v:unknown)=>Number(v);
@@ -18,7 +18,7 @@ function metrics(rows:Observation[],costR=0){
 }
 function resolve(c:Candidate,bars:Candle[]):Observation{
  const entry=num(c.entry),sl=num(c.stop_loss),tp=num(c.take_profit),dir=c.direction.toLowerCase();
- const base:Observation={engine_id:"",strategy_id:"",source_table:"",source_candidate_id:c.id,symbol:c.symbol,timeframe:c.timeframe,direction:c.direction,entry,stop_loss:sl,take_profit:tp,candidate_at:c.candle_at,outcome:"PENDING",result_r:null,bars_to_resolution:null,resolved_at:null,data_quality:"PASS"};
+ const base:Observation={engine_id:"",strategy_id:"",source_table:"",source_candidate_id:c.id,symbol:c.symbol,timeframe:c.timeframe,direction:c.direction,entry,stop_loss:sl,take_profit:tp,candidate_at:c.candle_at,outcome:"PENDING",result_r:null,bars_to_resolution:null,resolved_at:null,data_quality:"PASS",market_regime:c.market_regime||null,regime_confidence:c.regime_confidence??null,regime_metrics:c.regime_metrics||{}};
  const risk=Math.abs(entry-sl);const valid=Number.isFinite(entry)&&Number.isFinite(sl)&&Number.isFinite(tp)&&entry>0&&sl>0&&tp>0&&risk>0&&((dir==="long"||dir==="buy")?sl<entry&&tp>entry:sl>entry&&tp<entry);
  if(!valid){base.outcome="INVALID";base.data_quality="INVALID";return base;}
  const frameSeconds:Record<string,number>={M1:60,M15:900,H1:3600,H4:14400,D1:86400};
@@ -161,7 +161,7 @@ Deno.serve(async(req:Request)=>{
         const seconds=frameSeconds[c.timeframe]||0,expires=Date.parse(c.candle_at)+seconds*3000;
         if(!seconds||expires<=Date.now())continue;
         const side=["long","buy"].includes(c.direction.toLowerCase())?"BUY":"SELL";
-        const confirmedSignal=await rest("rpc/confirm_engine_signal",{method:"POST",body:JSON.stringify({p_engine_id:source.engine,p_signal_key:source.table+":"+c.id,p_symbol:c.symbol,p_side:side,p_entry:num(c.entry),p_stop_loss:num(c.stop_loss),p_take_profit:num(c.take_profit),p_strategy_key:strategy.strategy_key,p_strategy_version:strategy.version,p_expires_at:new Date(expires).toISOString()})});
+        const confirmedSignal=await rest("rpc/confirm_engine_signal",{method:"POST",body:JSON.stringify({p_engine_id:source.engine,p_signal_key:source.table+":"+c.id,p_symbol:c.symbol,p_side:side,p_entry:num(c.entry),p_stop_loss:num(c.stop_loss),p_take_profit:num(c.take_profit),p_strategy_key:strategy.strategy_key,p_strategy_version:strategy.version,p_expires_at:new Date(expires).toISOString(),p_market_regime:c.market_regime||null,p_regime_confidence:c.regime_confidence??null,p_regime_metrics:c.regime_metrics||{}})});
         if(confirmedSignal)await sendTelegramNotification({engineId:source.engine,eventType:"signal_confirmed",eventKey:String(c.id),message:"SIGNAL CONFIRMÉ · "+source.engine+"\nMarché : "+c.symbol+" · "+c.timeframe+"\nDirection : "+side+"\nEntrée : "+num(c.entry)+"\nStop Loss : "+num(c.stop_loss)+"\nTake Profit : "+num(c.take_profit)+"\nStratégie : "+strategy.strategy_key+" v"+strategy.version+"\nExpiration : "+new Date(expires).toISOString()});
         confirmed++;
       }
