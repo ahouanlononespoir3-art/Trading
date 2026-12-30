@@ -51,3 +51,10 @@
 .pa-card button,.pa-session button{border:1px solid #59448b;border-radius:7px;background:#2b2047;color:#eee7ff;padding:10px 13px;font-size:10px;font-weight:700;cursor:pointer}
 .pa-card button:disabled{opacity:.6}.pa-card button.secondary{background:transparent;border-color:#344057;color:#aebbd0}
 .pa-wrap{min-width:0}.pa-session{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin:0 0 8px;color:#8290a7;font-size:9px}.pa-session button{padding:6px 9px;background:#121a28;border-color:#343d50;color:#bdc7d9}
+
+.vp-currency-control{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:9px;align-items:center;margin:0 0 12px;padding:11px 12px;border:1px solid #29364a;border-radius:9px;background:#0b111b}
+.vp-currency-control>div{display:grid;gap:4px}.vp-currency-control b{font-size:10px;color:#e0e8f4}.vp-currency-control small{font-size:8px;color:#8b9ab0}
+.vp-currency-control select{min-width:76px;padding:8px;border:1px solid #39465d;border-radius:6px;background:#111a28;color:#edf3fc;font-size:10px}
+.vp-currency-control button{padding:8px 11px;border:1px solid #59448b;border-radius:6px;background:#2b2047;color:#eee7ff;font-size:9px;font-weight:700;cursor:pointer}
+.vp-currency-control button:disabled{opacity:.45;cursor:not-allowed}.vp-currency-control p{grid-column:1/-1;margin:0;color:#9fb8aa;font-size:9px;line-height:1.5}
+@media(max-width:480px){.vp-currency-control{grid-template-columns:minmax(0,1fr) auto}.vp-currency-control>div{grid-column:1/-1}.vp-currency-control select{width:100%}}
