@@ -120,7 +120,7 @@ function validCandles(c: MarketCandle[], timeframe: number): boolean {
   return Array.isArray(c)&&c.length>=400&&Number.isSafeInteger(timeframe)&&timeframe>0&&c.every((v,i)=>
     !!v&&Number.isSafeInteger(v.epoch)&&v.epoch>0&&v.epoch%timeframe===0&&[v.open,v.high,v.low,v.close].every(Number.isFinite)&&
     v.open>0&&v.low>0&&v.close>0&&v.high>=Math.max(v.open,v.low,v.close)&&v.low<=Math.min(v.open,v.high,v.close)&&
-    (!i||v.epoch-c[i-1].epoch===timeframe));
+    (!i||v.epoch-c[i-1].epoch<=Math.max(timeframe,72*60*60)));
 }
 function passes(m: DiscoveryMetrics, minimumTrades: number): boolean {
   return m.trades>=minimumTrades&&m.expectancyR!==null&&m.expectancyR>0.02&&m.netR>0&&
