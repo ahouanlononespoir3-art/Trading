@@ -48,10 +48,22 @@ export async function sendTelegramNotification(input:Input):Promise<Result>{
  try{
   const read=await fetch(base+"/rest/v1/telegram_notification_events?select=id,status,attempts&"+filter+"&limit=1",{headers,cache:"no-store"});
   if(!read.ok)throw new Error("notification lookup HTTP "+read.status);
-  const rows=await read.json() as any[];
+  const rows=await read.json() as any[],token=Deno.env.get("TELEGRAM_BOT_TOKEN")||"",chatId=Deno.env.get("TELEGRAM_CHAT_ID")||"";
+  if(!token||!chatId){
+   if(rows.length){
+    if(rows[0].status==="sent"||rows[0].status==="sending")return {status:"duplicate"};
+    await patchEvent(rows[0].id,{status:"blocked_config",error_message:"TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID not configured"});
+   }else{
+    const insert=await fetch(base+"/rest/v1/telegram_notification_events",{method:"POST",headers:{...headers,Prefer:"return=minimal"},
+     body:JSON.stringify([{engine_id:input.engineId,event_type:input.eventType,event_key:input.eventKey,message:input.message.slice(0,4000),status:"blocked_config",attempts:0}]),cache:"no-store"});
+    if(!insert.ok&&insert.status!==409)throw new Error("notification outbox HTTP "+insert.status);
+   }
+   return {status:"blocked_config"};
+  }
   let id:string;
   if(rows.length){
    if(rows[0].status==="sent"||rows[0].status==="sending")return {status:"duplicate"};
+   if(Number(rows[0].attempts||0)>=5)return {status:"failed",error:"retry limit reached"};
    id=rows[0].id;
    const update=await fetch(base+"/rest/v1/telegram_notification_events?id=eq."+encodeURIComponent(id),{
     method:"PATCH",headers:{...headers,Prefer:"return=minimal"},
@@ -62,8 +74,7 @@ export async function sendTelegramNotification(input:Input):Promise<Result>{
    const insert=await fetch(base+"/rest/v1/telegram_notification_events",{method:"POST",headers:{...headers,Prefer:"return=representation"},
     body:JSON.stringify([{engine_id:input.engineId,event_type:input.eventType,event_key:input.eventKey,message:input.message.slice(0,4000),status:"sending",attempts:1,locked_at:new Date().toISOString()}]),cache:"no-store"});
    if(!insert.ok)throw new Error("notification insert HTTP "+insert.status);
-   const created=await insert.json();
-   id=created?.[0]?.id;
+   const created=await insert.json();id=created?.[0]?.id;
    if(!id)return {status:"duplicate"};
   }
   return deliver(id,input.message);
