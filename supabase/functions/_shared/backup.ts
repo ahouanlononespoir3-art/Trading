@@ -36,7 +36,8 @@ export async function gunzip(bytes:Uint8Array):Promise<Uint8Array>{
 }
 export async function fetchTablePages(base:string,key:string,table:string,order:string,filter:string|null,cutoff:string):Promise<any[]>{
  const rows:any[]=[],headers={apikey:key,Authorization:"Bearer "+key};
- for(let offset=0;offset<100000;offset+=1000){
+ let complete=false;
+ for(let offset=0;offset<=100000;offset+=1000){
   const query="select=*&order="+encodeURIComponent(order)+(filter?"&"+filter+encodeURIComponent(cutoff):"");
   const response=await fetch(base+"/rest/v1/"+table+"?"+query,{headers:{...headers,Range:offset+"-"+(offset+999)},cache:"no-store"});
   const body=await response.text();
@@ -44,8 +45,9 @@ export async function fetchTablePages(base:string,key:string,table:string,order:
   const page=body?JSON.parse(body):[];
   if(!Array.isArray(page))throw new Error(table+" returned a non-array response");
   rows.push(...page);
-  if(page.length<1000)break;
+  if(page.length<1000){complete=true;break;}
  }
+ if(!complete)throw new Error(table+" exceeds the 100,000-row backup safety limit");
  return rows;
 }
 export async function upsertTablePages(base:string,key:string,table:string,conflict:string,rows:any[]):Promise<number>{
