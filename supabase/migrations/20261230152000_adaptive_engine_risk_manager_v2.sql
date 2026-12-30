@@ -166,7 +166,7 @@ as $function$
    'risk_to_stop',abs(v.entry-v.stop_loss)*v.quantity*v.point_value,'status',v.status,
    'opened_at',v.opened_at,'closed_at',v.closed_at,'close_price',v.close_price,'close_reason',v.close_reason)
    order by v.opened_at desc) from public.virtual_positions v
-   where v.engine_id=p_engine_id and v.status in ('OPEN','CLOSED_TP','CLOSED_SL')),'[]'::jsonb)
+   where v.engine_id=p_engine_id and v.status in ('OPEN','CLOSED_TP','CLOSED_SL','CLOSED_OTHER')),'[]'::jsonb)
  )
  where p_engine_id in ('DERIV','QUANT_1') and private.is_virtual_portfolio_owner(p_engine_id);
 $function$;
