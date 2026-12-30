@@ -46,12 +46,12 @@ Deno.serve(async(req:Request)=>{
   let deleted=0;
   for(const item of expired){
    const remove=await storage(item.object_path,"DELETE");
-   if(remove===404||remove===200){
+   if(remove===404||remove===200||remove===204){
     const sidecarRemove=await storage("manifests/"+item.id+".json","DELETE");
-    if(sidecarRemove===404||sidecarRemove===200){await rest("trading_backup_manifests?id=eq."+item.id,{method:"DELETE"});deleted++;}
+    if(sidecarRemove===404||sidecarRemove===200||sidecarRemove===204){await rest("trading_backup_manifests?id=eq."+item.id,{method:"DELETE"});deleted++;}
    }
   }
-  const remaining=await rest("trading_backup_manifests?select=id,object_path,sha256,compressed_bytes,row_counts,created_at,retention_until&status=eq.completed&order=created_at.desc&limit=1") as any[];
+  const remaining=await rest("trading_backup_manifests?select=id,object_path,sha256,compressed_bytes,row_counts,created_at,retention_until&status=eq.completed&retention_until=gt."+encodeURIComponent(now.toISOString())+"&order=created_at.desc&limit=1") as any[];
   if(remaining.length){
    const latest=remaining[0],pointer={format:BACKUP_FORMAT,backup_id:latest.id,object_path:latest.object_path,sha256:latest.sha256,compressed_bytes:Number(latest.compressed_bytes),row_counts:latest.row_counts,created_at:latest.created_at,retention_until:latest.retention_until,status:"completed"};
    await storage(latestPath,"POST",new TextEncoder().encode(JSON.stringify(pointer)));
