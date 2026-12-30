@@ -75,3 +75,15 @@ export function isValidBackup(value:any):boolean{
   Object.keys(value.tables).every(name=>BACKUP_TABLES.some(t=>t.name===name))&&
   Object.values(value.tables).every(rows=>Array.isArray(rows));
 }
+
+export function isValidBackupManifest(value:any):boolean{
+ return !!value&&value.format===BACKUP_FORMAT&&typeof value.backup_id==="string"&&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.backup_id)&&
+  typeof value.object_path==="string"&&/^daily\/[A-Za-z0-9._-]+\.json\.gz$/.test(value.object_path)&&
+  typeof value.sha256==="string"&&/^[0-9a-f]{64}$/i.test(value.sha256)&&
+  Number.isSafeInteger(value.compressed_bytes)&&value.compressed_bytes>0&&
+  !!value.row_counts&&typeof value.row_counts==="object"&&!Array.isArray(value.row_counts)&&
+  typeof value.created_at==="string"&&Number.isFinite(Date.parse(value.created_at))&&
+  typeof value.retention_until==="string"&&Number.isFinite(Date.parse(value.retention_until))&&
+  value.status==="completed";
+}
