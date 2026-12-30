@@ -2,6 +2,7 @@ export const BACKUP_FORMAT="trading-application-backup-v1";
 export const BACKUP_TABLES=[
  {name:"autonomous_engine_state",conflict:"engine_id",order:"engine_id.asc"},
  {name:"virtual_portfolios",conflict:"engine_id",order:"engine_id.asc"},
+ {name:"virtual_portfolio_equity_snapshots",conflict:"engine_id,captured_minute",order:"captured_minute.asc"},
  {name:"autonomous_strategies",conflict:"id",order:"id.asc"},
  {name:"engine_confirmed_signals",conflict:"id",order:"id.asc"},
  {name:"autonomous_research_runs",conflict:"id",order:"id.asc",filter:"started_at=gte."},
@@ -16,7 +17,7 @@ export const BACKUP_TABLES=[
  {name:"telegram_notification_events",conflict:"id",order:"id.asc",filter:"created_at=gte."}
 ] as const;
 export const RESTORE_ORDER=[
- "autonomous_engine_state","virtual_portfolios","autonomous_strategies","engine_confirmed_signals",
+ "autonomous_engine_state","virtual_portfolios","virtual_portfolio_equity_snapshots","autonomous_strategies","engine_confirmed_signals",
  "autonomous_research_runs","deriv_scan_runs","virtual_positions","autonomous_strategy_observations",
  "autonomous_strategy_paper_trades","autonomous_strategy_variant_runs","deriv_strategy_candidates",
  "quant1_research_candidates","autonomous_research_events","telegram_notification_events"
