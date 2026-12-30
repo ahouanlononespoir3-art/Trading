@@ -38,9 +38,7 @@ export function normalizeCandleSeries(input:CandleBar[],timeframeSeconds:number,
   candles.push(bar);
  }
  if(candles.length<minimumCandles)return {...empty("insufficient",invalid.length),candles,duplicateCount};
- const first=candles[0].epoch,last=candles[candles.length-1].epoch;
- const interiorInvalid=invalid.some(b=>b.epoch>=first&&b.epoch<=last);
- if(interiorInvalid)return {...empty("invalid",invalid.length),candles,duplicateCount};
+ const last=candles[candles.length-1].epoch;
  const boundaryInvalidCount=invalid.length;
  const newest=candles[candles.length-1];
  if(nowEpoch-(newest.epoch+timeframeSeconds)>timeframeSeconds*maximumAgeIntervals)return {...empty("stale",invalid.length),candles,duplicateCount,boundaryInvalidCount};
@@ -52,7 +50,10 @@ export function normalizeCandleSeries(input:CandleBar[],timeframeSeconds:number,
  }
  let segmentStart=candles.length-1;
  while(segmentStart>0&&candles[segmentStart].epoch-candles[segmentStart-1].epoch===timeframeSeconds)segmentStart--;
- const analysisCandles=candles.slice(segmentStart);
+ const analysisCandles=candles.slice(segmentStart),analysisStart=analysisCandles[0].epoch;
+ const interiorInvalidCount=invalid.filter(b=>b.epoch>=analysisStart&&b.epoch<=last).length;
+ if(interiorInvalidCount)return {...empty("invalid",invalid.length),candles,duplicateCount,boundaryInvalidCount:invalid.length-interiorInvalidCount};
+ const boundaryInvalidCount=invalid.length;
  if(analysisCandles.length<minimumCandles)return {candles,analysisCandles,valid:false,reason:"insufficient_contiguous",gapCount,duplicateCount,invalidCount:invalid.length,boundaryInvalidCount};
  return {candles,analysisCandles,valid:true,reason:null,gapCount,duplicateCount,invalidCount:invalid.length,boundaryInvalidCount};
 }
