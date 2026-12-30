@@ -11,11 +11,12 @@ Deno.serve(async(req:Request)=>{
   const response=await fetch(base+"/rest/v1/"+path,{...init,headers:{...headers,...(init.headers||{})},cache:"no-store"});
   const body=await response.text();if(!response.ok)throw new Error("REST "+response.status+": "+body.slice(0,220));return body?JSON.parse(body):null;
  };
- const now=new Date(),cutoff=new Date(now.getTime()-180*24*60*60*1000).toISOString();
+ const now=new Date();
  const tables:Record<string,any[]>={},rowCounts:Record<string,number>={};let uploadedPath="";
  try{
   for(const spec of BACKUP_TABLES){
-   const rows=await fetchTablePages(base,key,spec.name,spec.order,spec.filter||null,cutoff);
+   const tableCutoff=new Date(now.getTime()-(spec.days??180)*24*60*60*1000).toISOString();
+   const rows=await fetchTablePages(base,key,spec.name,spec.order,spec.filter||null,tableCutoff);
    tables[spec.name]=rows;rowCounts[spec.name]=rows.length;
   }
   const payload={format:BACKUP_FORMAT,created_at:now.toISOString(),retention_days:30,
