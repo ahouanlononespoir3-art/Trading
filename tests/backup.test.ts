@@ -20,5 +20,9 @@ test("backup validator accepts only the known table allowlist",()=>{
 test("restore order creates parent rows before dependent virtual positions",()=>{
  assert.ok(RESTORE_ORDER.indexOf("engine_confirmed_signals")<RESTORE_ORDER.indexOf("virtual_positions"));
  assert.ok(RESTORE_ORDER.indexOf("autonomous_strategies")<RESTORE_ORDER.indexOf("autonomous_strategy_paper_trades"));
+ assert.ok(RESTORE_ORDER.indexOf("autonomous_strategies")<RESTORE_ORDER.indexOf("autonomous_model_versions"));
+ assert.ok(RESTORE_ORDER.indexOf("autonomous_research_runs")<RESTORE_ORDER.indexOf("autonomous_research_events"));
+ assert.ok(RESTORE_ORDER.indexOf("autonomous_model_versions")<RESTORE_ORDER.indexOf("autonomous_research_events"));
+ assert.ok(RESTORE_ORDER.indexOf("autonomous_strategies")<RESTORE_ORDER.indexOf("autonomous_strategy_observations"));
  assert.ok(RESTORE_ORDER.indexOf("virtual_portfolio_equity_snapshots")<RESTORE_ORDER.indexOf("virtual_positions"));
 });
