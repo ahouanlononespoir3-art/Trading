@@ -26,6 +26,7 @@ Deno.serve(async(req:Request)=>{
   const payload=JSON.parse(new TextDecoder().decode(raw));
   if(!isValidBackup(payload)||payload.format!==BACKUP_FORMAT)throw new Error("Format de sauvegarde non reconnu");
   for(const spec of BACKUP_TABLES){
+   if(payload.tables[spec.name]===undefined&&spec.optional){counts[spec.name]=0;continue;}
    if(!Array.isArray(payload.tables[spec.name]))throw new Error("Table absente de la sauvegarde : "+spec.name);
    counts[spec.name]=payload.tables[spec.name].length;
   }
