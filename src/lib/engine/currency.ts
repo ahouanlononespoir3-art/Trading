@@ -10,5 +10,5 @@ export function convertFxRate(from: PortfolioCurrency, to: PortfolioCurrency, us
     rate = eurValue(from) / eurValue(to);
   }
   if (!Number.isFinite(rate) || rate <= 0) throw new Error("Conversion FX impossible.");
-  return { from, to, rate, date, source: "Frankfurter/ECB + parité fixe EUR/XOF (655,957)" };
+  return { from, to, rate, date, source: from==="XOF"||to==="XOF" ? (from==="USD"||to==="USD" ? "Frankfurter/ECB USD/EUR + parité fixe EUR/XOF (655,957)" : "Parité fixe BCEAO EUR/XOF (655,957)") : "Frankfurter/ECB USD/EUR" };
 }
