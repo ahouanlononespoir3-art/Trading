@@ -1,5 +1,5 @@
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
-values('trading-backups','trading-backups',false,104857600,array['application/gzip'])
+values('trading-backups','trading-backups',false,104857600,array['application/gzip','application/json'])
 on conflict(id) do update set public=false,file_size_limit=excluded.file_size_limit,allowed_mime_types=excluded.allowed_mime_types;
 
 create table if not exists public.trading_backup_manifests(
