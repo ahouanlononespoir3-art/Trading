@@ -20,7 +20,7 @@ test("rejects insufficient, stale and too-short continuous histories",()=>{
 });
 test("rejects malformed interior OHLC even when enough other bars remain",()=>{
  const a=bars(120);a[50]={...a[50],high:1};
- const r=normalizeCandleSeries(a,60,a.at(-1)!.epoch+60);
+ const r=normalizeCandleSeries(a,60,a.at(-1)!.epoch+60,60);
  assert.equal(r.valid,false);assert.equal(r.reason,"invalid");assert.equal(r.invalidCount,1);
 });
 test("ignores malformed candles isolated in an older segment",()=>{
