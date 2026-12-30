@@ -30,10 +30,13 @@ export async function POST(request: Request) {
     const from = current?.portfolio?.currency as PortfolioCurrency | undefined;
     if (!from || !["XOF","EUR","USD"].includes(from)) return NextResponse.json({ error: "Devise actuelle inconnue." }, { status: 409 });
     if (from === targetCurrency) return NextResponse.json({ changed: false, from, to: targetCurrency });
-    const fxResponse = await fetch("https://api.frankfurter.dev/v2/rate/usd/eur", { cache: "no-store", signal: AbortSignal.timeout(8000) });
-    if (!fxResponse.ok) return NextResponse.json({ error: "Cours de change indisponible ; aucune conversion effectuée." }, { status: 503 });
-    const fx = await fxResponse.json();
-    const quote = convertFxRate(from, targetCurrency as PortfolioCurrency, Number(fx.rate), String(fx.date));
+    let usdToEur=1,fxDate=new Date().toISOString().slice(0,10);
+    if(from==="USD"||targetCurrency==="USD"){
+      const fxResponse = await fetch("https://api.frankfurter.dev/v2/rate/usd/eur", { cache: "no-store", signal: AbortSignal.timeout(8000) });
+      if (!fxResponse.ok) return NextResponse.json({ error: "Cours de change indisponible ; aucune conversion effectuée." }, { status: 503 });
+      const fx = await fxResponse.json();usdToEur=Number(fx.rate);fxDate=String(fx.date);
+    }
+    const quote = convertFxRate(from, targetCurrency as PortfolioCurrency, usdToEur, fxDate);
     const converted = await fetch(url + "/rest/v1/rpc/convert_virtual_portfolio_currency", { method: "POST", headers: authHeaders, body: JSON.stringify({ p_engine_id: engineId, p_target_currency: targetCurrency, p_fx_rate: quote.rate, p_fx_date: quote.date, p_fx_source: quote.source }), cache: "no-store" });
     if (!converted.ok) return NextResponse.json({ error: "Conversion refusée par le contrôle propriétaire ou le portefeuille." }, { status: converted.status === 401 || converted.status === 403 ? 403 : 409 });
     const result = await converted.json();
