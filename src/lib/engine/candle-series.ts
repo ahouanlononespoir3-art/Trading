@@ -56,3 +56,20 @@ export function normalizeCandleSeries(input:CandleBar[],timeframeSeconds:number,
  if(analysisCandles.length<minimumCandles)return {candles,analysisCandles,valid:false,reason:"insufficient_contiguous",gapCount,duplicateCount,invalidCount:invalid.length,boundaryInvalidCount};
  return {candles,analysisCandles,valid:true,reason:null,gapCount,duplicateCount,invalidCount:invalid.length,boundaryInvalidCount};
 }
+
+/**
+ * Returns the first index whose candle timestamp is strictly after the supplied
+ * timestamp. Input must already be sorted ascending; binary search keeps repeated
+ * paper-resolution checks O(log n) instead of filtering/sorting the full series.
+ */
+export function firstIndexAfterTimestamp<T extends {candle_at:string}>(bars:readonly T[],timestamp:string):number{
+ const target=Date.parse(timestamp);
+ if(!Number.isFinite(target))return bars.length;
+ let low=0,high=bars.length;
+ while(low<high){
+  const middle=(low+high)>>>1;
+  if(Date.parse(bars[middle].candle_at)<=target)low=middle+1;
+  else high=middle;
+ }
+ return low;
+}
