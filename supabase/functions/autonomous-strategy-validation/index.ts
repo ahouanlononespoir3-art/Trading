@@ -111,7 +111,7 @@ Deno.serve(async(req:Request)=>{
     }else{
       await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({discovery_metrics:normal.discovery,validation_metrics:normal.validation,holdout_metrics:normal.holdout,stress_metrics:stress,approval_evidence:evidence,updated_at:new Date().toISOString()})});
     }
-    if(strategyStatus==="paper"&&paperStartedAt){
+    if((strategyStatus==="paper"||strategyStatus==="active")&&paperStartedAt){
       const paperCandidates=uniqueCandidates.filter(c=>norm(String((c as any)[source.key]||""))===strategy.strategy_key&&Date.parse(c.created_at)>Date.parse(paperStartedAt!));
       const newPaper:Observation[]=paperCandidates.map(c=>{const o=resolve(c,candleMap.get(c.symbol+"|"+c.timeframe)||[]);o.engine_id=source.engine;o.strategy_id=id;o.source_table=source.table;return o;});
       for(let pi=0;pi<newPaper.length;pi+=200){
@@ -135,8 +135,17 @@ Deno.serve(async(req:Request)=>{
       if(observedDays<14)paperBlockers.push("14 jours complets de paper trading minimum");
       if(pm.expectancyR<=.03||pm.profitFactor<1.15||pm.maxDrawdownR>8)paperBlockers.push("performance paper trading insuffisante");
       if(!paperEvidence.dataQualityPass)paperBlockers.push("qualité de données paper trading insuffisante");
+      const paperSampleMature=pm.trades>=30&&observedDays>=14;
+      const paperPerformanceFailed=paperSampleMature&&(pm.expectancyR<=.03||pm.profitFactor<1.15||pm.maxDrawdownR>8||!paperEvidence.dataQualityPass);
       paperBlockers.push("modèle d'exécution et slippage non mesurés indépendamment");
-      await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({paper_metrics:paperEvidence,approval_evidence:{...evidence,paper:paperEvidence,promotion_blockers:paperBlockers},updated_at:new Date().toISOString()})});
+      if(strategyStatus==="active"&&paperPerformanceFailed){
+        strategyStatus="suspended";
+        const suspendedAt=new Date().toISOString();
+        await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({status:"suspended",suspended_at:suspendedAt,paper_metrics:paperEvidence,approval_evidence:{...evidence,paper:paperEvidence,promotion_blockers:[...paperBlockers,"Stratégie suspendue automatiquement après dégradation statistiquement évaluable"]},updated_at:suspendedAt})});
+        await rest("autonomous_research_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify([{engine_id:source.engine,strategy_id:id,event_type:"strategy_auto_suspended",payload:{reason:"paper_performance_degraded",paper:paperEvidence,thresholds:{minimumTrades:30,minimumDays:14,minimumExpectancyR:.03,minimumProfitFactor:1.15,maximumDrawdownR:8}}}])});
+      }else{
+        await rest("autonomous_strategies?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({paper_metrics:paperEvidence,approval_evidence:{...evidence,paper:paperEvidence,promotion_blockers:paperBlockers},updated_at:new Date().toISOString()})});
+      }
       blockers.splice(0,blockers.length,...paperBlockers);
     }
     if(strategyStatus==="active"&&strategy.activated_at){
