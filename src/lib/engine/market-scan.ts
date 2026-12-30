@@ -88,3 +88,29 @@ export function buildMarketScanPlan(
     duplicateTimeframes,
   };
 }
+
+
+export type MarketScanHealth = {
+  status: "idle" | "degraded";
+  failureRatio: number;
+  lastError: string | null;
+};
+
+/** Keep engine health aligned with the scan's 10% partial-failure threshold. */
+export function getMarketScanHealth(tasksFailed: number, tasksTotal: number): MarketScanHealth {
+  const total = Number.isSafeInteger(tasksTotal) && tasksTotal > 0 ? tasksTotal : 0;
+  const failed = Number.isSafeInteger(tasksFailed) && tasksFailed >= 0
+    ? (total > 0 ? Math.min(tasksFailed, total) : tasksFailed)
+    : 0;
+  const failureRatio = total > 0 ? failed / total : 1;
+  const degraded = failureRatio >= 0.1;
+  return {
+    status: degraded ? "degraded" : "idle",
+    failureRatio,
+    lastError: degraded
+      ? total > 0
+        ? failed + " tâches en échec sur " + total
+        : "Aucune tâche d'analyse exécutée."
+      : null,
+  };
+}
