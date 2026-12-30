@@ -163,10 +163,10 @@ export function discoverStrategies(input: {symbol:string;timeframeSeconds:number
 
 /** Generate the next-bar-open virtual candidate for a previously validated rule variant. */
 export function generateLatestDiscoverySignal(input:{
- family:DiscoveryFamily;parameters:Record<string,number|string>;candles:MarketCandle[];
+ family:DiscoveryFamily;parameters:Record<string,number|string>;candles:MarketCandle[];timeframeSeconds:number;
 }):{direction:"long"|"short";entry:number;stopLoss:number;takeProfit:number;candleAt:number;risk:number}|null{
  const {family,parameters,candles}=input;
- if(!validCandles(candles,Math.max(1,Math.round(candles.length>1?candles[1].epoch-candles[0].epoch:0))))return null;
+ if(!validCandles(candles,input.timeframeSeconds))return null;
  const index=candles.length-2;
  const closes=candles.map(v=>v.close),indicators=new Map<string,number[]>();
  for(const period of [5,8,12,20,30])indicators.set("ema"+period,ema(closes,period));
