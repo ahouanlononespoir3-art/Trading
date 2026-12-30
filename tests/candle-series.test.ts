@@ -23,6 +23,12 @@ test("rejects malformed interior OHLC even when enough other bars remain",()=>{
  const r=normalizeCandleSeries(a,60,a.at(-1)!.epoch+60);
  assert.equal(r.valid,false);assert.equal(r.reason,"invalid");assert.equal(r.invalidCount,1);
 });
+test("ignores malformed candles isolated in an older segment",()=>{
+ const a=bars(120);a[10]={...a[10],high:1};
+ for(let i=60;i<a.length;i++)a[i].epoch+=4*86400;
+ const r=normalizeCandleSeries(a,60,a.at(-1)!.epoch+60,60);
+ assert.equal(r.valid,true);assert.equal(r.analysisCandles.length,60);assert.equal(r.boundaryInvalidCount,1);
+});
 test("ignores malformed boundary rows and reports them",()=>{
  const a=bars(120);a.unshift({epoch:999_960,open:0,high:1,low:0,close:1});
  const r=normalizeCandleSeries(a,60,a.at(-1)!.epoch+60);
