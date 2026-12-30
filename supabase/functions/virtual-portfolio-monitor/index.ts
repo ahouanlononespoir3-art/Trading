@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { sendTelegramNotification } from "../_shared/telegram.ts";
 
 type Position = {
   id: string; engine_id: "DERIV" | "QUANT_1"; signal_id: string; symbol: string;
@@ -30,6 +31,7 @@ Deno.serve(async (req: Request) => {
 
   // Consume only signals already promoted by a trusted engine governance worker.
   // The database RPC applies idempotency and the independent virtual risk cap.
+  const monitorStartedAt = Date.now();
   const allocations: Record<string, number> = {};
   const equitySnapshots: Record<string, unknown> = {};
   for (const engineId of ["DERIV", "QUANT_1"] as const) {
@@ -41,7 +43,10 @@ Deno.serve(async (req: Request) => {
     });
     allocations[engineId] = Number(result || 0);
   }
-  const positions = await rest("virtual_positions?status=eq.OPEN&select=id,engine_id,signal_id,symbol,side,entry,stop_loss,take_profit,current_price,quantity,point_value") as Position[];
+  const positions = await rest("virtual_positions?status=eq.OPEN&select=id,engine_id,signal_id,symbol,side,entry,stop_loss,take_profit,current_price,quantity,point_value,opened_at") as Position[];
+  for (const position of positions.filter(p => Date.parse((p as any).opened_at || "") >= monitorStartedAt - 90_000)) {
+    await sendTelegramNotification({ engineId: position.engine_id, eventType: "position_opened", eventKey: position.id, message: "POSITION VIRTUELLE OUVERTE · " + position.engine_id + "\nMarché : " + position.symbol + "\nDirection : " + position.side + "\nEntrée : " + position.entry + "\nSL : " + position.stop_loss + "\nTP : " + position.take_profit + "\nAucun ordre réel n'a été envoyé." });
+  }
   if (!positions.length) {
     for (const engineId of ["DERIV", "QUANT_1"] as const) equitySnapshots[engineId] = await rest("rpc/record_virtual_portfolio_equity_snapshot", { method: "POST", body: JSON.stringify({ p_engine_id: engineId }) });
     return Response.json({ status: "idle", open_positions: 0, checked: 0, closed: 0, stale: 0, allocations, equity_snapshots: equitySnapshots });
@@ -117,7 +122,11 @@ Deno.serve(async (req: Request) => {
             p_close_price: target, p_closed_at: new Date(quote.epoch * 1000).toISOString(), p_reason: reason,
           }),
         });
-        if (Array.isArray(result) && result.length) closed++;
+        if (Array.isArray(result) && result.length) {
+          closed++;
+          const closedPosition = result[0] as Record<string, unknown>;
+          await sendTelegramNotification({ engineId: position.engine_id, eventType: "position_closed", eventKey: position.id, message: "POSITION VIRTUELLE CLÔTURÉE · " + position.engine_id + "\nMarché : " + position.symbol + "\nRésultat : " + reason + "\nPrix de sortie : " + target + "\nP/L réalisé : " + String(closedPosition.realized_pnl ?? "voir portefeuille") + "\nSimulation uniquement." });
+        }
       } else {
         const direction = position.side === "BUY" ? 1 : -1;
         const floating = (quote.price - Number(position.entry)) * direction * Number(position.quantity) * Number(position.point_value);
