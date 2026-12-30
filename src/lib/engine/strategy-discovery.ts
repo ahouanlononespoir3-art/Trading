@@ -1,4 +1,4 @@
-import type { MarketCandle } from "./types";
+import type { MarketCandle } from "./types.ts";
 
 export type DiscoveryFamily = "EMA_TREND" | "RSI_REVERSAL" | "BREAKOUT";
 export type DiscoveryMetrics = {
@@ -158,4 +158,26 @@ export function discoverStrategies(input: {symbol:string;timeframeSeconds:number
   });
   const selected=leaderboard.find(v=>v.approved)??null;
   return {...base,status:"COMPLETED",candidatesEvaluated:specs.length,candidatesSurvivingValidation:evaluated.length,selected,leaderboard};
+}
+
+
+/** Generate the next-bar-open virtual candidate for a previously validated rule variant. */
+export function generateLatestDiscoverySignal(input:{
+ family:DiscoveryFamily;parameters:Record<string,number>;candles:MarketCandle[];
+}):{direction:"long"|"short";entry:number;stopLoss:number;takeProfit:number;candleAt:number;risk:number}|null{
+ const {family,parameters,candles}=input;
+ if(!validCandles(candles,Math.max(1,Math.round(candles.length>1?candles[1].epoch-candles[0].epoch:0))))return null;
+ const index=candles.length-2;
+ const closes=candles.map(v=>v.close),indicators=new Map<string,number[]>();
+ for(const period of [5,8,12,20,30])indicators.set("ema"+period,ema(closes,period));
+ for(const period of [7,14])indicators.set("rsi"+period,rsi(closes,period));
+ indicators.set("atr",atr(candles));
+ const spec:Spec={id:"forward-"+family.toLowerCase(),family,parameters};
+ const direction=signal(spec,index,candles,indicators);
+ const risk=indicators.get("atr")![index]*Number(parameters.stopAtr||1.5);
+ const entry=candles[index+1].open,rewardRisk=Number(parameters.rewardRisk||1.5);
+ if(!direction||!Number.isFinite(risk)||risk<=0||!Number.isFinite(entry)||entry<=0||!Number.isFinite(rewardRisk)||rewardRisk<=0)return null;
+ const stopLoss=entry-direction*risk,takeProfit=entry+direction*risk*rewardRisk;
+ if(stopLoss<=0||takeProfit<=0)return null;
+ return {direction:direction===1?"long":"short",entry,stopLoss,takeProfit,candleAt:candles[index].epoch,risk};
 }
