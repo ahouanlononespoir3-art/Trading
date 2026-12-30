@@ -15,8 +15,7 @@ Deno.serve(async(req:Request)=>{
  const auth=await fetch(base+"/rest/v1/rpc/verify_deriv_worker_secret",{method:"POST",headers,body:JSON.stringify({candidate:req.headers.get("x-worker-secret")||""})});
  if(!auth.ok||await auth.json()!==true)return Response.json({error:"Non autorise"},{status:401});
  const rest=async(path:string,init:RequestInit={})=>{const r=await fetch(base+"/rest/v1/"+path,{...init,headers:{...headers,...(init.headers||{})}});const t=await r.text();if(!r.ok)throw new Error("DB "+r.status+" "+t.slice(0,250));return t?JSON.parse(t):null;};
- const now=new Date().toISOString();
- const claimed=await rest("autonomous_engine_state?engine_id=eq.QUANT_1&enabled=eq.true&or=(status.eq.idle,status.eq.degraded,last_started_at.lt."+encodeURIComponent(new Date(Date.now()-20*60_000).toISOString())+")",{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({status:"running",last_started_at:now,last_error:null,updated_at:now})});
+ const claimed=await rest("rpc/claim_quant1_research",{method:"POST",body:"{}"});
  if(!Array.isArray(claimed)||!claimed.length)return Response.json({status:"skipped",reason:"Moteur désactivé ou recherche déjà en cours"},{status:202});
  const run=(await rest("autonomous_research_runs",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify([{engine_id:"QUANT_1",status:"running",metadata:{worker:"quant-autonomous-research",timeframes:["M15","H1","H4"],candidate_status:"RESEARCH_ONLY"}}])}))[0];
  const ws=new WebSocket("wss://api.derivws.com/trading/v1/options/ws/public");
@@ -93,7 +92,7 @@ Deno.serve(async(req:Request)=>{
   return Response.json({status,engine:"QUANT_1",markets_total:markets.length,markets_scanned:scanned,history_ok:historyOk,ticks_ok:ticksOk,candidates_saved:saved,tasks_failed:failed,candidate_status:"RESEARCH_ONLY",catalogue_total:allMarkets.length,market_offset:marketOffset,next_market_cursor:nextCursor,analysis_skipped_insufficient_contiguous:analysisSkipped,failed_task_samples:failedTasks.slice(0,30)});
  }catch(error){
   await rest("autonomous_research_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status:"failed",completed_at:new Date().toISOString(),metadata:{error:String(error)}})}).catch(()=>{});
-  await rest("autonomous_engine_state?engine_id=eq.QUANT_1",{method:"PATCH",body:JSON.stringify({status:"degraded",last_error:String(error),updated_at:new Date().toISOString()})}).catch(()=>{});
+  await rest("autonomous_engine_state?engine_id=eq.QUANT_1",{method:"PATCH",body:JSON.stringify({status:"degraded",last_error:String(error),last_completed_at:new Date().toISOString(),updated_at:new Date().toISOString()})}).catch(()=>{});
   return Response.json({error:String(error)},{status:500});
  }finally{ws.close();}
 });
