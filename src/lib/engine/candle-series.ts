@@ -14,8 +14,8 @@ const empty = (reason:CandleSeriesResult["reason"],invalidCount=0):CandleSeriesR
 });
 const sameBar=(a:CandleBar,b:CandleBar)=>a.epoch===b.epoch&&a.open===b.open&&a.high===b.high&&a.low===b.low&&a.close===b.close;
 /**
- * Validates all closed bars. Invalid interior bars are rejected instead of silently
- * removed. Invalid leading/trailing boundary bars may be ignored, but the strategy
+ * Validates all closed bars. Invalid bars inside the newest analysis segment are rejected;
+ * invalid rows outside that segment are reported but cannot contaminate its indicators. The strategy
  * input is restricted to the newest uninterrupted segment so indicators never bridge
  * a market-session closure or missing-data interval.
  */
@@ -41,11 +41,11 @@ export function normalizeCandleSeries(input:CandleBar[],timeframeSeconds:number,
  const last=candles[candles.length-1].epoch;
  const boundaryInvalidCount=invalid.length;
  const newest=candles[candles.length-1];
- if(nowEpoch-(newest.epoch+timeframeSeconds)>timeframeSeconds*maximumAgeIntervals)return {...empty("stale",invalid.length),candles,duplicateCount,boundaryInvalidCount};
+ if(nowEpoch-(newest.epoch+timeframeSeconds)>timeframeSeconds*maximumAgeIntervals)return {...empty("stale",invalid.length),candles,duplicateCount,boundaryInvalidCount:invalid.length};
  let gapCount=0;
  for(let i=1;i<candles.length;i++){
   const delta=candles[i].epoch-candles[i-1].epoch;
-  if(delta<=0)return {...empty("invalid",invalid.length),candles,duplicateCount,boundaryInvalidCount};
+  if(delta<=0)return {...empty("invalid",invalid.length),candles,duplicateCount,boundaryInvalidCount:invalid.length};
   if(delta>timeframeSeconds)gapCount+=Math.max(1,Math.round(delta/timeframeSeconds)-1);
  }
  let segmentStart=candles.length-1;
