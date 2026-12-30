@@ -61,7 +61,7 @@ Deno.serve(async(req:Request)=>{
      if(regime.label==="INSUFFICIENT_DATA"||regime.label==="HIGH_VOLATILITY"||regime.label==="TRANSITION"){analysisSkipped++;continue;}
      const trendUp=regime.label==="TREND_UP",trendDown=regime.label==="TREND_DOWN",range=regime.label==="RANGE";
      const closes=analysisCandles.map(x=>x.close),last=closes.length-1,previous=last-1;
-     const e20=ema(closes,20),e50=ema(closes,50),vol=atr(candles);
+     const e20=ema(closes,20),e50=ema(closes,50),vol=atr(analysisCandles);
      if(!finite(vol)||Math.abs(quote-closes[last])>vol*.25)continue;
      const swing=analysisCandles.slice(-21,-1),swingLow=Math.min(...swing.map(x=>x.low)),swingHigh=Math.max(...swing.map(x=>x.high));
      const candidates:Array<{strategy_key:string;direction:"BUY"|"SELL";rationale:string[]}>=[];
