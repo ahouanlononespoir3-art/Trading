@@ -115,7 +115,7 @@ export function evaluateStrategies(snapshot: MarketSnapshot, now = Math.floor(Da
     if (i && c.epoch <= snapshot.candles[i - 1].epoch) {
       return base.map(id => reject(id, "Horodatages OHLC non croissants.", timeframeSeconds));
     }
-    if (i && c.epoch - snapshot.candles[i - 1].epoch > timeframeSeconds * 2) {
+    if (i && c.epoch - snapshot.candles[i - 1].epoch > Math.max(timeframeSeconds * 2, 72 * 60 * 60)) {
       return base.map(id => reject(id, "Trou détecté dans la série de bougies.", timeframeSeconds));
     }
   }
