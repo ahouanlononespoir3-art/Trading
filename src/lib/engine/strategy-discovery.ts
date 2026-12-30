@@ -24,13 +24,13 @@ type Spec = { id: string; family: DiscoveryFamily; parameters: Record<string, nu
 type Trade = { resultR: number; exitIndex: number };
 const LIMITATIONS = [
   "Exploration déterministe d'une bibliothèque de règles explicables ; ce moteur n'invente pas librement de nouveaux indicateurs.",
-  "Séparation chronologique stricte : découverte 60 %, validation 20 %, test final 20 %. Le test final n'intervient jamais dans le classement.",
+  "Séparation chronologique stricte : découverte 60 %, validation 20 %, test final 20 %, avec trois fenêtres walk-forward non chevauchantes dans la période initiale.",
   "Les règles sont évaluées sur OHLC ; si stop et objectif sont touchés dans la même bougie, le stop est prioritaire.",
   "Entrée au prochain open, stop ATR et objectif fixe ; les gaps sont exécutés au prix d'ouverture observé.",
   "Les coûts sont exprimés en R et doivent être calibrés sur le contrat Deriv. Le stress test augmente les coûts de 50 % et ajoute 0,02 R.",
   "Pas de profondeur de marché, spread variable, latence, glissement dépendant de la volatilité, financement ni contraintes de portefeuille.",
   "La recherche de nombreuses variantes crée un biais de sélection. Une réussite sur ce seul historique ne prouve pas une rentabilité future.",
-  "Aucune stratégie découverte n'est connectée aux signaux de Deriv Intelligence ou à l'exécution d'ordres."
+  "Les variantes approuvées entrent en paper trading prospectif avant de produire des signaux virtuels confirmés ; aucun ordre réel n'est envoyé."
 ];
 
 function ema(values: number[], period: number): number[] {
