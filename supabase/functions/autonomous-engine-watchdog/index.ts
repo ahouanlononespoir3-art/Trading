@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { sendTelegramNotification } from "../_shared/telegram.ts";
 type Engine="DERIV"|"QUANT_1";
 type State={engine_id:Engine;enabled:boolean;status:string;last_started_at:string|null;last_completed_at:string|null;last_error:string|null};
 type Run={id:string;status:string;started_at:string;completed_at:string|null;tasks_failed:number;metadata:Record<string,unknown>};
