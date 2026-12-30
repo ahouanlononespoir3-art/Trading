@@ -25,7 +25,7 @@ Deno.serve(async(req:Request)=>{
   const raw=new TextEncoder().encode(JSON.stringify(payload)),compressed=await gzip(raw),checksum=await sha256Hex(raw);
   const objectPath="daily/"+now.toISOString().replace(/[:.]/g,"-")+"-"+crypto.randomUUID()+".json.gz";uploadedPath=objectPath;
   const upload=await fetch(base+"/storage/v1/object/trading-backups/"+objectPath,{method:"POST",
-   headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/gzip","x-upsert":"true"},body:compressed});
+   headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/gzip","x-upsert":"true"},body:toArrayBuffer(compressed)});
   const uploadBody=await upload.text();if(!upload.ok)throw new Error("Storage upload "+upload.status+": "+uploadBody.slice(0,200));
   const manifest=(await rest("trading_backup_manifests",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify([{
    object_path:objectPath,sha256:checksum,compressed_bytes:compressed.byteLength,row_counts:rowCounts,status:"completed",
