@@ -26,7 +26,7 @@ Deno.serve(async(req:Request)=>{
   const started=startedCandidates.length?Math.max(...startedCandidates):NaN;
   const completed=completedCandidates.length?Math.max(...completedCandidates):NaN;
   const lastActivity=Math.max(started,completed);
-  const runningTooLong=state.status==="running"&&Number.isFinite(started)&&now-started>20*60_000;
+  const runningTooLong=(run?.status==="running"||(state.status==="running"&&(!Number.isFinite(completed)||completed<started)))&&Number.isFinite(started)&&now-started>20*60_000;
   const stale=!Number.isFinite(lastActivity)||now-lastActivity>policy.staleMinutes*60_000;
   let nextStatus=state.status,nextError=state.last_error;
   if(runningTooLong||stale){
@@ -40,7 +40,7 @@ Deno.serve(async(req:Request)=>{
   if(nextStatus!==state.status||nextError!==state.last_error){
    await rest("autonomous_engine_state?engine_id=eq."+policy.engine,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({status:nextStatus,last_error:nextError,updated_at:new Date(now).toISOString()})});
   }
-  results.push({engine:policy.engine,status:nextStatus,last_run:run?.status||"missing",tasks_failed:Number(run?.tasks_failed||0),stale,running_too_long:runningTooLong});
+  results.push({engine:policy.engine,status:nextStatus,last_run:run?.status||"missing",tasks_failed:Number(run?.tasks_failed||0),stale,running_too_long:runningTooLong,incident_code:incidentCode,incident_log_error:incidentLogError});
  }
  return Response.json({status:results.some(x=>x.status==="degraded")?"degraded":"completed",checked_at:new Date(now).toISOString(),engines:results,automatic_restart:"Les planifications existantes relancent les cycles suivants; aucune tâche active n'est dupliquée.",live_orders:false});
 });
