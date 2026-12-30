@@ -96,7 +96,7 @@ Deno.serve(async(req:Request)=>{
     for(const strategy of strategies.filter(s=>s.parameters?.variant_lab===true&&s.parameters?.symbol===first.symbol&&s.parameters?.timeframe===first.timeframe&&["discovered","paper","active"].includes(s.status))){
      const family=strategy.family as DiscoveryFamily;
      if(!["EMA_TREND","RSI_REVERSAL","BREAKOUT"].includes(family))continue;
-     const signal=generateLatestDiscoverySignal({family,parameters:strategy.parameters as Record<string,number|string>,candles});
+     const signal=generateLatestDiscoverySignal({family,parameters:strategy.parameters as Record<string,number|string>,candles,timeframeSeconds:seconds});
      if(!signal||!allowedRegime(family,signal.direction,regime.label))continue;
      const candidateKey=strategy.strategy_key+"|"+first.symbol+"|"+first.timeframe;
      if((latestCandidates.get(candidateKey)||0)>=signal.candleAt*1000)continue;
