@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { discoverStrategies } from "../../../src/lib/engine/strategy-discovery.ts";
 import { normalizeCandleSeries } from "../../../src/lib/engine/candle-series.ts";
 type Engine="DERIV"|"QUANT_1";
-type SeriesRow={symbol:string;timeframe:string;candle_at:string;open:number|string;high:number|string;low:number|string;close:number|string};
+type SeriesRow={symbol:string;timeframe:string;candles:{epoch:number|string;open:number|string;high:number|string;low:number|string;close:number|string}[]};
 type Strategy={id:string;strategy_key:string;family:string;version:number;status:string;parameters:Record<string,unknown>};
 const ENGINES:Engine[]=["DERIV","QUANT_1"];
 const timeframeSeconds:Record<string,number>={M15:900,H1:3600};
@@ -19,8 +19,6 @@ Deno.serve(async(req:Request)=>{
   const body=await response.text();if(!response.ok)throw new Error("DB "+response.status+" "+body.slice(0,220));return body?JSON.parse(body):null;
  };
  const seriesRows=await rest("rpc/get_variant_lab_market_series",{method:"POST",body:JSON.stringify({p_symbol_limit:12})}) as SeriesRow[];
- const grouped=new Map<string,SeriesRow[]>();
- for(const row of seriesRows){const k=row.symbol+"|"+row.timeframe;const list=grouped.get(k)||[];list.push(row);grouped.set(k,list);}
  const runId=crypto.randomUUID(),now=Date.now(),results:any[]=[];
  await rest("autonomous_strategy_variant_runs?created_at=lt."+encodeURIComponent(new Date(now-180*24*60*60*1000).toISOString()),{method:"DELETE",headers:{Prefer:"return=minimal"}});
  for(const engine of ENGINES){
@@ -29,10 +27,11 @@ Deno.serve(async(req:Request)=>{
   const lastVariantRun=new Map<string,number>();
   for(const item of lastRuns){const k=item.symbol+"|"+item.timeframe;if(!lastVariantRun.has(k))lastVariantRun.set(k,Date.parse(item.created_at));}
   let strategies=await rest("autonomous_strategies?engine_id=eq."+engine+"&select=id,strategy_key,family,version,status,parameters&limit=2000") as Strategy[];
-  for(const [seriesKey,rows] of grouped){
+  for(const first of seriesRows){
+   const seriesKey=first.symbol+"|"+first.timeframe;
    try{
-    const first=rows[0],seconds=timeframeSeconds[first.timeframe];if(!seconds)continue;
-    const raw=rows.map(row=>({epoch:Math.floor(Date.parse(row.candle_at)/1000),open:Number(row.open),high:Number(row.high),low:Number(row.low),close:Number(row.close)})).sort((a,b)=>a.epoch-b.epoch);
+    const seconds=timeframeSeconds[first.timeframe];if(!seconds)continue;
+    const raw=first.candles.map(row=>({epoch:Number(row.epoch),open:Number(row.open),high:Number(row.high),low:Number(row.low),close:Number(row.close)})).sort((a,b)=>a.epoch-b.epoch);
     const normalized=normalizeCandleSeries(raw,seconds,Math.floor(now/1000),400,2);
     if(!normalized.valid||normalized.analysisCandles.length<400){staleSeries++;continue;}
     const candles=normalized.analysisCandles;
@@ -78,7 +77,7 @@ Deno.serve(async(req:Request)=>{
     lastVariantRun.set(seriesKey,now);
    }catch(error){errors++;results.push({engine,series:seriesKey,error:String(error).slice(0,180)});}
   }
-  results.push({engine,series:grouped.size,variant_records:variantRecords,strategies_created:createdStrategies,stale_series:staleSeries,errors});
+  results.push({engine,series:seriesRows.length,variant_records:variantRecords,strategies_created:createdStrategies,stale_series:staleSeries,errors});
  }
  return Response.json({status:results.some(x=>x.errors>0)?"partial":"completed",run_id:runId,results,
   note:"Le laboratoire génère et valide les variantes indépendamment pour chaque moteur. Les variantes retenues sont ensuite alimentées par les scanners avec des ticks frais, puis doivent réussir le paper trading prospectif et le stress de coûts avant activation virtuelle.",
