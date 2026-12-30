@@ -106,7 +106,6 @@ Deno.serve(async(req:Request)=>{
     const symbols=[...new Set(items.map(x=>x.symbol))],frames=[...new Set(items.map(x=>x.timeframe))];
     const latest=items.reduce((v,x)=>Math.max(v,Date.parse(x.resolved_at||x.candidate_at)),0);
     const blockers:string[]=[];
-    const strategy=strategies.find(s=>s.id===id)!;
     const variantLab=strategy.parameters?.variant_lab===true&&strategy.approval_evidence?.source==="autonomous_variant_lab";
     const variantDiscovery=strategy.discovery_metrics||{},variantValidation=strategy.validation_metrics||{},variantHoldout=strategy.holdout_metrics||{},variantStress=strategy.stress_metrics||{};
     const variantWalkForward=Array.isArray(strategy.approval_evidence?.walk_forward)?strategy.approval_evidence!.walk_forward as any[]:[];
