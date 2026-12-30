@@ -39,6 +39,14 @@ Deno.serve(async(req:Request)=>{
   return Response.json({status:"completed",backup_id:manifest.id,created_at:now.toISOString(),compressed_bytes:compressed.byteLength,
    sha256:checksum,row_counts:rowCounts,expired_backups_deleted:deleted,retention_days:30});
  }catch(error){
-  return Response.json({status:"failed",error:String(error).slice(0,400),partial_row_counts:rowCounts}, {status:500});
+  const message=String(error).slice(0,400);
+  try{
+   await rest("trading_backup_manifests",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify([{
+    object_path:"failed/"+new Date().toISOString().replace(/[:.]/g,"-")+"-"+crypto.randomUUID()+".json.gz",
+    sha256:await sha256Hex(new TextEncoder().encode(message)),compressed_bytes:0,row_counts:rowCounts,status:"failed",
+    error_message:message,retention_until:new Date(Date.now()+30*24*60*60*1000).toISOString()
+   }])});
+  }catch{}
+  return Response.json({status:"failed",error:message,partial_row_counts:rowCounts}, {status:500});
  }
 });
