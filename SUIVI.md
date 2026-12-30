@@ -19,17 +19,17 @@ Projet Supabase : `dzpikhxicqzbdkqfuamw`
 
 | Phase | État | Résumé |
 |---|---|---|
-| 1. Audit et assainissement | en cours | Audit initial du dépôt, PR, schéma Supabase, migrations, fonctions, RLS et alertes terminé en partie ; corrections à réaliser après clôture de l'audit. |
-| 2. Données et intelligence de marché | à faire | Vérifier et compléter collecte, fraîcheur, régimes, analyses multi-unités et mémoire statistique indépendante. |
-| 3. Stratégies et optimisation | à faire | Vérifier génération, walk-forward, validation, coûts d'exécution, promotion/suspension et versionnement. |
-| 4. Portefeuilles virtuels | à faire | Vérifier dimensionnement instrument, cycle complet, garde-fous, isolation et conversion FX réelle XOF/EUR/USD. |
-| 5. Autonomie et surveillance | à faire | Vérifier schémas, watchdog, planifications, incidents, reprise et idempotence. |
-| 6. Telegram | à faire | Intégrer, tester les envois, reprises et anti-doublons ; configuration des secrets externe requise. |
-| 7. Interface | à faire | Vérifier routes, signaux, portefeuilles, historique, TradingView, responsive et accessibilité. |
-| 8. Sécurité et sauvegardes | à faire | Corriger les permissions/RPC/RLS, vérifier les sauvegardes et effectuer un test de restauration possible. |
-| 9. Validation complète | à faire | Tests unitaires, intégration, simultanéité, sécurité, charge, navigateur et mobile. |
-| 10. Intelligence adaptative | à faire | Apprentissage statistique indépendant, détection de dérive et adaptation encadrée, sans surapprentissage. |
-| 11. Livraison et stabilisation | à faire | Préparer merge squash et déploiement coordonné ; exécution interdite avant autorisation explicite. |
+| 1. Audit et assainissement | en cours | Audit initial du dépôt, PR #65, schéma live, migrations, fonctions, RLS, extensions, Vault et tâches Cron réalisé. Corrections de sécurité et d'authentification engagées ; revue finale et CI encore nécessaires. |
+| 2. Données et intelligence de marché | en cours | Normalisation OHLC renforcée : rejet des barres intérieures corrompues, déduplication conflictuelle, segmentation après interruptions >72 h, données continues utilisées pour les indicateurs et le régime. Tests ajoutés ; intégration CI à confirmer. |
+| 3. Stratégies et optimisation | en cours | Bibliothèque déterministe de 30 variantes, splits chronologiques, holdout indépendant, stress et paper trading existants audités. Backtests refusent les historiques avec interruptions >72 h. Intégration de génération de variantes dans le pipeline et boucle adaptative restent à compléter. |
+| 4. Portefeuilles virtuels | en cours | Ajout d'une conversion FX XOF/EUR/USD datée, atomique et auditée ; snapshots de capital et drawdown ; allocation adaptative par moteur, qualité paper, drawdown et exposition ; anti-doublons par marché. Unités encore normalisées, pas équivalentes aux contrats Deriv. Migrations et tests runtime non exécutés. |
+| 5. Autonomie et surveillance | en cours | Watchdog enrichi avec incidents ouverts/résolus et alertes ; nouveau bail renouvelable Deriv avec heartbeat ; claim atomique QUANT évitant le vol d'une tâche longue. À vérifier après migrations et déploiement coordonné. |
+| 6. Telegram | en cours | Helper idempotent, journal privé, alertes signaux/positions/stratégies/incidents et bilan quotidien Benin local time ajoutés. Aucun envoi réel testé : secrets Telegram absents. |
+| 7. Interface | en cours | Accès privé OTP par cookies HttpOnly pour les portefeuilles, API même origine, sélecteur FX et historique incluant CLOSED_OTHER ajoutés. Vérifications navigateur/mobile et build final en attente. |
+| 8. Sécurité et sauvegardes | en cours | RPC portfolio restreint à authenticated + owner check ; RPC de recherche interne révoqués dans migrations de release ; journaux et snapshots privés service_role. RLS sans policy maintenu sur les tables internes (deny-by-default). Protection des mots de passe compromis toujours désactivée en live ; sauvegardes/restauration à vérifier. |
+| 9. Validation complète | en cours | Tests ciblés ajoutés pour FX, OHLC, régime et découverte. CI doit encore passer sur le HEAD final ; SQL, intégration Supabase, Telegram, charge et visuel mobile non exécutés. |
+| 10. Intelligence adaptative | en cours | Détection des régimes et facteurs adaptatifs de qualité/drawdown dans le gestionnaire de risque. Feedback automatique comparatif, génération/promotion continue et détection avancée de dérive encore incomplets. |
+| 11. Livraison et stabilisation | bloqué par autorisation | Pas de merge sur main ni de déploiement Vercel/Supabase production sans autorisation explicite. PR #65 reste la branche de préparation. |
 
 ## Phase 1 — audit initial
 
@@ -88,3 +88,25 @@ Projet Supabase : `dzpikhxicqzbdkqfuamw`
 - Aucun ordre réel ; simulation exclusivement.
 - Aucune migration destructive ni reset Supabase.
 - Pas de merge final ni de déploiement Vercel avant autorisation explicite.
+
+## Progression technique additionnelle (2026-12-30)
+
+- Authentification portefeuille : OTP e-mail Supabase avec `create_user:false`, session stockée en cookies HttpOnly/SameSite=Lax, refresh côté serveur, appels RPC depuis routes serveur. L'owner existant live est le même pour DERIV et QUANT_1.
+- FX : helper testé pour les six conversions croisées XOF/EUR/USD ; Frankfurter fournit USD/EUR et le XOF utilise la parité fixe 655,957 XOF/EUR. Les taux sont datés, max 7 jours, conversion atomique avec positions et snapshots. Les taux de référence ne représentent pas les spreads bancaires.
+- Portefeuille : gestion adaptative par moteur, plafonds configurables dans `autonomous_engine_state.settings.risk`, facteur de qualité paper et réduction progressive avec le drawdown ; aucune allocation tant que le modèle d'exécution n'est pas validé. Quantités exprimées en unités virtuelles normalisées.
+- Surveillance : migration de journal d'incidents et fonctions RPC de création/résolution ; lease Deriv à jeton renouvelé par marché ; claim QUANT atomique, récupération seulement après achèvement ou délai de sécurité.
+- Telegram : secrets lus uniquement depuis les variables d'environnement Edge Function. Les événements non envoyés faute de configuration sont journalisés en `blocked_config`.
+- Supabase live : projet ACTIVE_HEALTHY, PostgreSQL 17.12, extensions pg_cron, pg_net, Vault et pgcrypto présentes. Secrets Vault worker existants : `deriv_worker_project_url`, `deriv_worker_secret`, `deriv_worker_anon_key`. La migration watchdog n'est pas appliquée en live.
+- Live owner check : une identité propriétaire unique est associée aux deux moteurs. Les tables internes sans policy RLS sont conservées sans accès direct public ; les données sont servies par RPC contrôlés.
+- Migration de travail : les brouillons `20261230150000` et `20261230151000` ont été neutralisés avant release ; la version consolidée est `20261230152000_adaptive_engine_risk_manager_v2.sql`. Elle doit être validée sur une base de test avant toute application live.
+- Le verrou Deriv live actuel était une fenêtre fixe de 4 min 45 sans heartbeat. Le nouveau bail à jeton est défini dans `20261230162000_worker_lease_heartbeats.sql`, pas encore appliqué.
+
+## À ME FOURNIR (configuration à effectuer dans Supabase)
+- Ajouter les Edge Function Secrets `TELEGRAM_BOT_TOKEN` et `TELEGRAM_CHAT_ID`. Ne jamais les placer dans GitHub ou dans la conversation.
+- Activer la protection contre les mots de passe compromis dans Supabase Dashboard → Authentication → Settings → Password Security (le contrôle live la signale désactivée).
+- Vérifier le plan et la rétention des sauvegardes Supabase, puis autoriser/organiser un test de restauration sur un environnement isolé si le plan le permet.
+- Vérifier que le template e-mail Supabase Auth envoie un code OTP numérique (6 à 8 chiffres), pas uniquement un lien magique.
+- Vérifier les variables Vercel Preview/Production `NEXT_PUBLIC_SUPABASE_URL` et `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` ; aucune clé service_role ne doit être exposée au frontend.
+
+## Prochaine action technique (interne)
+- Laisser finir la CI sur le dernier HEAD, corriger chaque échec, puis auditer les migrations SQL, la séparation des moteurs, les tests d'intégration et les écrans mobile avant de considérer les phases comme terminées.
