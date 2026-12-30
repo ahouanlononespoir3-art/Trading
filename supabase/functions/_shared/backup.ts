@@ -84,6 +84,8 @@ export function isValidBackupManifest(value:any):boolean{
   Number.isSafeInteger(value.compressed_bytes)&&value.compressed_bytes>0&&
   !!value.row_counts&&typeof value.row_counts==="object"&&!Array.isArray(value.row_counts)&&
   typeof value.created_at==="string"&&Number.isFinite(Date.parse(value.created_at))&&
+  Date.parse(value.created_at)<=Date.now()+5*60_000&&
   typeof value.retention_until==="string"&&Number.isFinite(Date.parse(value.retention_until))&&
+  Date.parse(value.retention_until)>Date.now()&&Date.parse(value.retention_until)>Date.parse(value.created_at)&&
   value.status==="completed";
 }
