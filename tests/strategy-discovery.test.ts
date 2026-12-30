@@ -36,10 +36,10 @@ test("final holdout prices cannot change discovery or validation selection",()=>
   assert.equal(a.leaderboard[0]?.id,b.leaderboard[0]?.id);
   assert.deepEqual(a.leaderboard[0]?.validation,b.leaderboard[0]?.validation);
 });
-test("session gaps are rejected by strategy discovery backtests",()=>{
+test("short session closures remain usable by strategy discovery",()=>{
   const history=candles();
   for(let i=500;i<history.length;i++)history[i].epoch+=2*60*60;
-  assert.equal(discoverStrategies({symbol:"EURUSD",timeframeSeconds:60,candles:history}).status,"INSUFFICIENT_DATA");
+  assert.equal(discoverStrategies({symbol:"EURUSD",timeframeSeconds:60,candles:history}).status,"COMPLETED");
   const unordered=candles(); unordered[500].epoch=unordered[499].epoch;
   assert.equal(discoverStrategies({symbol:"EURUSD",timeframeSeconds:60,candles:unordered}).status,"INSUFFICIENT_DATA");
 });
@@ -52,7 +52,7 @@ test("invalid costs and minimum trade requirements are rejected",()=>{
 
 test("rejects discontinuous OHLC history instead of bridging missing bars", () => {
   const history = candles(500);
-  history[250] = { ...history[250], epoch: history[250].epoch + 3600 };
+  for (let i = 250; i < history.length; i++) history[i] = { ...history[i], epoch: history[i].epoch + 4 * 86400 };
   const result = discoverStrategies({ symbol: "R_75", timeframeSeconds: 60, candles: history });
   assert.equal(result.status, "INSUFFICIENT_DATA");
 });
