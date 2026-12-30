@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { normalizeCandleSeries } from "../../../src/lib/engine/candle-series.ts";
+import { classifyMarketRegime } from "../../../src/lib/engine/market-regime.ts";
 
 type Candle={epoch:number;open:number;high:number;low:number;close:number};
 const FRAMES=[{name:"M15",seconds:900},{name:"H1",seconds:3600},{name:"H4",seconds:14400}] as const;
@@ -33,7 +34,7 @@ Deno.serve(async(req:Request)=>{
   const marketOffset=allMarkets.length?((Number.isSafeInteger(cursorRaw)?cursorRaw:0)%allMarkets.length):0;
   const markets=allMarkets.length<=30?allMarkets:[...allMarkets.slice(marketOffset),...allMarkets.slice(0,marketOffset)].slice(0,30);
   const nextCursor=allMarkets.length?(marketOffset+markets.length)%allMarkets.length:0;
-  const rows:any[]=[];const failedTasks:string[]=[];let scanned=0,failed=0,historyOk=0,ticksOk=0,candleGapFrames=0,candleGapIntervals=0,analysisSkipped=0;
+  const rows:any[]=[];const failedTasks:string[]=[];let scanned=0,failed=0,historyOk=0,ticksOk=0,candleGapFrames=0,candleGapIntervals=0,analysisSkipped=0;const regimeDistribution:Record<string,number>={};
   const processMarket=async(market:any)=>{
    const localRows:any[]=[];
    try{
@@ -56,24 +57,27 @@ Deno.serve(async(req:Request)=>{
      const persisted=candles.map(x=>({symbol:market.symbol,timeframe:frame.name,candle_at:new Date(x.epoch*1000).toISOString(),open:x.open,high:x.high,low:x.low,close:x.close}));
      for(let ci=0;ci<persisted.length;ci+=100){await rest("deriv_market_candles?on_conflict=symbol,timeframe,candle_at",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(persisted.slice(ci,ci+100))});}
      if(analysisCandles.length<100){analysisSkipped++;continue;}
+     const regime=classifyMarketRegime(analysisCandles,50);regimeDistribution[regime.label]=(regimeDistribution[regime.label]||0)+1;
+     if(regime.label==="INSUFFICIENT_DATA"||regime.label==="HIGH_VOLATILITY"||regime.label==="TRANSITION"){analysisSkipped++;continue;}
+     const trendUp=regime.label==="TREND_UP",trendDown=regime.label==="TREND_DOWN",range=regime.label==="RANGE";
      const closes=analysisCandles.map(x=>x.close),last=closes.length-1,previous=last-1;
      const e20=ema(closes,20),e50=ema(closes,50),vol=atr(candles);
      if(!finite(vol)||Math.abs(quote-closes[last])>vol*.25)continue;
      const swing=analysisCandles.slice(-21,-1),swingLow=Math.min(...swing.map(x=>x.low)),swingHigh=Math.max(...swing.map(x=>x.high));
      const candidates:Array<{strategy_key:string;direction:"BUY"|"SELL";rationale:string[]}>=[];
-     if(e20[last]>e50[last]&&closes[previous]<=e20[previous]&&closes[last]>e20[last]&&candles[last].low<=e20[last])candidates.push({strategy_key:"ema20_50_pullback_v1",direction:"BUY",rationale:["EMA20 au-dessus EMA50","Pullback et clôture au-dessus EMA20"]});
-     if(e20[last]<e50[last]&&closes[previous]>=e20[previous]&&closes[last]<e20[last]&&candles[last].high>=e20[last])candidates.push({strategy_key:"ema20_50_pullback_v1",direction:"SELL",rationale:["EMA20 sous EMA50","Pullback et clôture sous EMA20"]});
+     if(trendUp&&e20[last]>e50[last]&&closes[previous]<=e20[previous]&&closes[last]>e20[last]&&analysisCandles[last].low<=e20[last])candidates.push({strategy_key:"ema20_50_pullback_v1",direction:"BUY",rationale:["EMA20 au-dessus EMA50","Pullback et clôture au-dessus EMA20"]});
+     if(trendDown&&e20[last]<e50[last]&&closes[previous]>=e20[previous]&&closes[last]<e20[last]&&analysisCandles[last].high>=e20[last])candidates.push({strategy_key:"ema20_50_pullback_v1",direction:"SELL",rationale:["EMA20 sous EMA50","Pullback et clôture sous EMA20"]});
      const momentum=closes[last]-closes[Math.max(0,last-3)];
-     if(momentum>vol*1.2)candidates.push({strategy_key:"atr_momentum_v1",direction:"BUY",rationale:["Momentum supérieur à 1,2 ATR"]});
-     if(momentum< -vol*1.2)candidates.push({strategy_key:"atr_momentum_v1",direction:"SELL",rationale:["Momentum inférieur à -1,2 ATR"]});
+     if(trendUp&&momentum>vol*1.2)candidates.push({strategy_key:"atr_momentum_v1",direction:"BUY",rationale:["Momentum supérieur à 1,2 ATR"]});
+     if(trendDown&&momentum< -vol*1.2)candidates.push({strategy_key:"atr_momentum_v1",direction:"SELL",rationale:["Momentum inférieur à -1,2 ATR"]});
      const strength=rsi(closes);
-     if(strength<25&&closes[last]>candles[previous].high)candidates.push({strategy_key:"rsi_reversal_v1",direction:"BUY",rationale:["RSI inférieur à 25","Confirmation par clôture"]});
-     if(strength>75&&closes[last]<candles[previous].low)candidates.push({strategy_key:"rsi_reversal_v1",direction:"SELL",rationale:["RSI supérieur à 75","Confirmation par clôture"]});
+     if(range&&strength<25&&closes[last]>analysisCandles[previous].high)candidates.push({strategy_key:"rsi_reversal_v1",direction:"BUY",rationale:["RSI inférieur à 25","Confirmation par clôture"]});
+     if(range&&strength>75&&closes[last]<analysisCandles[previous].low)candidates.push({strategy_key:"rsi_reversal_v1",direction:"SELL",rationale:["RSI supérieur à 75","Confirmation par clôture"]});
      for(const candidate of candidates){
       const up=candidate.direction==="BUY",stop=up?Math.min(quote-vol*1.5,swingLow-vol*.15):Math.max(quote+vol*1.5,swingHigh+vol*.15);
       const distance=Math.abs(quote-stop),target=up?quote+distance*2:quote-distance*2;
       if(!finite(stop)||distance<vol*1.2||distance>vol*3||!finite(target))continue;
-      localRows.push({research_run_id:run.id,engine_id:"QUANT_1",symbol:market.symbol,market_name:market.name,timeframe:frame.name,strategy_key:candidate.strategy_key,direction:candidate.direction,entry:quote,stop_loss:stop,take_profit:target,candle_at:new Date(analysisCandles[analysisCandles.length-1].epoch*1000).toISOString(),rationale:[...candidate.rationale,"Niveaux de recherche : SL ATR/structure, TP 2R"],status:"RESEARCH_ONLY"});
+      localRows.push({research_run_id:run.id,engine_id:"QUANT_1",symbol:market.symbol,market_name:market.name,timeframe:frame.name,strategy_key:candidate.strategy_key,direction:candidate.direction,entry:quote,stop_loss:stop,take_profit:target,candle_at:new Date(analysisCandles[analysisCandles.length-1].epoch*1000).toISOString(),rationale:[...candidate.rationale,"Régime : "+regime.label+" (confiance "+(regime.confidence*100).toFixed(0)+"%)","Niveaux de recherche : SL ATR/structure, TP 2R"],status:"RESEARCH_ONLY"});
      }
     }
     return {ok:true,rows:localRows,failed:0};
@@ -87,9 +91,9 @@ Deno.serve(async(req:Request)=>{
   let saved=0;
   for(let i=0;i<rows.length;i+=100){const result=await rest("quant1_research_candidates?on_conflict=research_run_id,symbol,timeframe,strategy_key,candle_at",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=representation"},body:JSON.stringify(rows.slice(i,i+100))});saved+=Array.isArray(result)?result.length:0;}
   const status=markets.length===0||failed>=markets.length*FRAMES.length?"failed":failed?"partial":"completed";
-  await rest("autonomous_research_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status,completed_at:new Date().toISOString(),markets_total:allMarkets.length,markets_scanned:scanned,tasks_total:markets.length*FRAMES.length,tasks_failed:failed,candidates_generated:saved,metadata:{worker:"quant-autonomous-research",history_requests_ok:historyOk,ticks_ok:ticksOk,market_cap:30,catalogue_total:allMarkets.length,market_offset:marketOffset,next_market_cursor:nextCursor,timeframes:FRAMES.map(x=>x.name),candidate_status:"RESEARCH_ONLY",promotion_enabled:false,live_orders:false,candle_gap_frames:candleGapFrames,candle_gap_intervals:candleGapIntervals,analysis_skipped_insufficient_contiguous:analysisSkipped,failed_task_samples:failedTasks.slice(0,30)}})});
+  await rest("autonomous_research_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status,completed_at:new Date().toISOString(),markets_total:allMarkets.length,markets_scanned:scanned,tasks_total:markets.length*FRAMES.length,tasks_failed:failed,candidates_generated:saved,metadata:{worker:"quant-autonomous-research",history_requests_ok:historyOk,ticks_ok:ticksOk,market_cap:30,catalogue_total:allMarkets.length,market_offset:marketOffset,next_market_cursor:nextCursor,timeframes:FRAMES.map(x=>x.name),candidate_status:"RESEARCH_ONLY",promotion_enabled:false,live_orders:false,candle_gap_frames:candleGapFrames,candle_gap_intervals:candleGapIntervals,analysis_skipped_quality_or_regime:analysisSkipped,market_regime_distribution:regimeDistribution,failed_task_samples:failedTasks.slice(0,30)}})});
   await rest("autonomous_engine_state?engine_id=eq.QUANT_1",{method:"PATCH",body:JSON.stringify({status:failed?"degraded":"idle",settings:{...(claimed[0]?.settings||{}),quant1_market_cursor:nextCursor},last_completed_at:new Date().toISOString(),last_error:failed?failed+" tâches en échec":null,updated_at:new Date().toISOString()})});
-  return Response.json({status,engine:"QUANT_1",markets_total:markets.length,markets_scanned:scanned,history_ok:historyOk,ticks_ok:ticksOk,candidates_saved:saved,tasks_failed:failed,candidate_status:"RESEARCH_ONLY",catalogue_total:allMarkets.length,market_offset:marketOffset,next_market_cursor:nextCursor,analysis_skipped_insufficient_contiguous:analysisSkipped,failed_task_samples:failedTasks.slice(0,30)});
+  return Response.json({status,engine:"QUANT_1",markets_total:markets.length,markets_scanned:scanned,history_ok:historyOk,ticks_ok:ticksOk,candidates_saved:saved,tasks_failed:failed,candidate_status:"RESEARCH_ONLY",catalogue_total:allMarkets.length,market_offset:marketOffset,next_market_cursor:nextCursor,analysis_skipped_quality_or_regime:analysisSkipped,market_regime_distribution:regimeDistribution,failed_task_samples:failedTasks.slice(0,30)});
  }catch(error){
   await rest("autonomous_research_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status:"failed",completed_at:new Date().toISOString(),metadata:{error:String(error)}})}).catch(()=>{});
   await rest("autonomous_engine_state?engine_id=eq.QUANT_1",{method:"PATCH",body:JSON.stringify({status:"degraded",last_error:String(error),last_completed_at:new Date().toISOString(),updated_at:new Date().toISOString()})}).catch(()=>{});
