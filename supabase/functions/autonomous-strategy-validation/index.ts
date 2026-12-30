@@ -57,14 +57,14 @@ Deno.serve(async(req:Request)=>{
  for(const source of SOURCES){
   try{
    const strategySelect="select=id,engine_id,strategy_key,family,status,version,paper_started_at,activated_at,parameters,approval_evidence,discovery_metrics,validation_metrics,holdout_metrics,stress_metrics";
-   const activeStrategies=await rest("autonomous_strategies?engine_id=eq."+source.engine+"&status=eq.active&"+strategySelect+"&order=updated_at.asc&limit=10") as Strategy[];
-   const reviewStrategies=await rest("autonomous_strategies?engine_id=eq."+source.engine+"&status=in.(discovered,paper)&"+strategySelect+"&order=updated_at.asc&limit=3") as Strategy[];
+   const activeStrategies=await rest("autonomous_strategies?engine_id=eq."+source.engine+"&status=eq.active&"+strategySelect+"&order=updated_at.asc,id.asc&limit=10") as Strategy[];
+   const reviewStrategies=await rest("autonomous_strategies?engine_id=eq."+source.engine+"&status=in.(discovered,paper)&"+strategySelect+"&order=updated_at.asc,id.asc&limit=3") as Strategy[];
    const strategyById=new Map<string,Strategy>();
    for(const strategy of [...activeStrategies,...reviewStrategies])strategyById.set(strategy.id,strategy);
    const strategies=[...strategyById.values()];
    const strategyMap=new Map(strategies.map(s=>[s.strategy_key,s]));
    if(!strategies.length){summary.push({engine:source.engine,candidates:0,strategies:[]});continue;}
-   const candidates=await fetchAll(source.table+"?select=id,symbol,market_name,timeframe,"+source.key+",direction,entry,stop_loss,take_profit,candle_at,created_at,market_regime,regime_confidence,regime_metrics&order=created_at.desc",500,5000) as Candidate[];
+   const candidates=await fetchAll(source.table+"?select=id,symbol,market_name,timeframe,"+source.key+",direction,entry,stop_loss,take_profit,candle_at,created_at,market_regime,regime_confidence,regime_metrics&order=created_at.desc,id.desc",500,5000) as Candidate[];
    const uniqueMap=new Map<string,Candidate>();
    for(const c of candidates){const family=norm(String((c as any)[source.key]||""));const key=family+"|"+c.symbol+"|"+c.timeframe+"|"+c.candle_at;if(!uniqueMap.has(key))uniqueMap.set(key,c);}
    const uniqueCandidates=[...uniqueMap.values()];
@@ -97,7 +97,7 @@ Deno.serve(async(req:Request)=>{
    const strategyResults=[];
     for(const strategy of strategies){
      const id=strategy.id;
-     const items0=await fetchAll("autonomous_strategy_observations?engine_id=eq."+source.engine+"&strategy_id=eq."+id+"&select=symbol,timeframe,direction,entry,stop_loss,take_profit,candidate_at,outcome,result_r,bars_to_resolution,resolved_at,data_quality,market_regime,regime_confidence,regime_metrics&outcome=in.(TP,SL)&order=candidate_at.asc",500,5000) as Observation[];
+     const items0=await fetchAll("autonomous_strategy_observations?engine_id=eq."+source.engine+"&strategy_id=eq."+id+"&select=symbol,timeframe,direction,entry,stop_loss,take_profit,candidate_at,outcome,result_r,bars_to_resolution,resolved_at,data_quality,market_regime,regime_confidence,regime_metrics&outcome=in.(TP,SL)&order=candidate_at.asc,id.asc",500,5000) as Observation[];
      const items=items0.filter(x=>x.outcome==="TP"||x.outcome==="SL").sort((a,b)=>Date.parse(a.candidate_at)-Date.parse(b.candidate_at));
     const n=items.length,discovery=items.slice(0,Math.floor(n*.6)),validation=items.slice(Math.floor(n*.6),Math.floor(n*.8)),holdout=items.slice(Math.floor(n*.8));
     const folds=[items.slice(0,Math.floor(n/3)),items.slice(Math.floor(n/3),Math.floor(2*n/3)),items.slice(Math.floor(2*n/3))].map(x=>metrics(x));
@@ -146,7 +146,7 @@ Deno.serve(async(req:Request)=>{
         const batch=newPaper.slice(pi,pi+200).map(o=>({...o,outcome:o.outcome,result_r:o.result_r}));
         await rest("autonomous_strategy_paper_trades?on_conflict=engine_id,strategy_id,symbol,timeframe,candidate_at",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify(batch)});
       }
-      const paperRows=await fetchAll("autonomous_strategy_paper_trades?strategy_id=eq."+id+"&select=id,engine_id,strategy_id,source_table,source_candidate_id,symbol,timeframe,direction,entry,stop_loss,take_profit,candidate_at,outcome,result_r,bars_to_resolution,resolved_at,data_quality,market_regime,regime_confidence,regime_metrics&order=candidate_at.asc",500,2000) as any[];
+      const paperRows=await fetchAll("autonomous_strategy_paper_trades?strategy_id=eq."+id+"&select=id,engine_id,strategy_id,source_table,source_candidate_id,symbol,timeframe,direction,entry,stop_loss,take_profit,candidate_at,outcome,result_r,bars_to_resolution,resolved_at,data_quality,market_regime,regime_confidence,regime_metrics&order=candidate_at.asc,id.asc",500,2000) as any[];
       for(const pending of paperRows.filter(p=>p.outcome==="PENDING").slice(0,100)){
         const c:Candidate={id:pending.source_candidate_id,symbol:pending.symbol,market_name:pending.symbol,timeframe:pending.timeframe,direction:pending.direction,entry:pending.entry,stop_loss:pending.stop_loss,take_profit:pending.take_profit,candle_at:pending.candidate_at,created_at:pending.candidate_at,market_regime:pending.market_regime,regime_confidence:pending.regime_confidence,regime_metrics:pending.regime_metrics};
         const o=resolve(c,candleMap.get(pending.symbol+"|"+pending.timeframe)||[]);
