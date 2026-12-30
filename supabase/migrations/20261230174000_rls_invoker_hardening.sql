@@ -130,3 +130,8 @@ as $function$
 $function$;
 revoke all on function public.get_public_engine_market_performance() from public,anon,authenticated;
 grant execute on function public.get_public_engine_market_performance() to authenticated;
+
+-- Internal research diagnostics are service-role only.
+revoke all on function public.get_latest_deriv_candidates(integer) from public,anon,authenticated;
+revoke all on function public.get_latest_quant1_candidates(integer) from public,anon,authenticated;
+revoke all on function public.get_latest_deriv_scan() from public,anon,authenticated;
