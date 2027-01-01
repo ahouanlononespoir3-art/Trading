@@ -118,3 +118,38 @@ Terminer l'audit des migrations et fonctions, vérifier la cohérence des foncti
 - Tests négatifs ajoutés dans `tests/backup.test.ts` pour les deux cas.
 - Commits de correction : `4e2d9554d58c2f359173111eac6838f6d5d66375` et `99d7ca48a559fc96612a471b4fef8f465c2e0995`.
 - Vérification GitHub Actions : aucun workflow run n'est retourné pour ces deux SHA ; ne pas compter ces nouveaux tests comme exécutés tant qu'une CI correspondante n'a pas réussi.
+
+
+## Audit direct de reprise — 2027-01-01 (lecture réelle des services)
+
+### Référentiel GitHub / CI
+- PR #65 relue directement : ouverte, non fusionnée, mergeable, base `main`, head `release/autonomy-complete`, HEAD observé `12888f211c6e133f00919fdde50e189e73b18a24`, 336 commits et 82 fichiers modifiés.
+- CI GitHub Actions sur ce HEAD : run `52756460195`, workflow `CI`, état `completed`, conclusion `success`. Cela valide uniquement les étapes effectivement incluses dans ce workflow ; ce n'est pas une preuve de fonctionnement live ni des intégrations externes.
+- Lecture des fichiers de branche : le pipeline type-check les 11 fonctions Edge déclarées et exécute `npm test`, les tests Python du collecteur et `next build`. Le clone Git distant depuis l'environnement d'exécution n'a pas pu être réalisé (résolution DNS GitHub indisponible) ; aucun test local supplémentaire n'est donc déclaré.
+
+### Supabase live — projet `dzpikhxicqzbdkqfuamw`
+- Projet `ACTIVE_HEALTHY`, PostgreSQL 17.12.0.012.
+- Historique de migrations appliquées observé : dernier élément `20261229205354`. Les migrations de la branche datées du 30/12, jusqu'à `20261230178000`, ne sont pas appliquées sur cette base.
+- Schéma live : 16 tables publiques listées. `deriv_market_candles` contient environ 596 419 lignes ; dernier candle observé à 2027-01-01 12:00 UTC. 695 scans sont enregistrés, mais le dernier scan marqué completed date du 2026-12-29 02:11 UTC.
+- État des moteurs au contrôle 2027-01-01 12:06 UTC : DERIV `degraded`, erreur « 55 tâches en échec » ; QUANT_1 `degraded`, erreur « 15 tâches en échec ». Les deux restent activés, mais `live_orders=false`, `paper_required=true`, `automatic_promotion=false`.
+- Cinq fonctions Edge seulement sont déployées/actives : `scheduled-market-scan` v11, `quant-autonomous-research` v9, `autonomous-strategy-discovery` v2, `autonomous-strategy-validation` v10 et `virtual-portfolio-monitor` v3. Watchdog, dispatcher Telegram, résumé Telegram, laboratoire de variantes et backup/restore ne sont pas déployés sur le projet live.
+- Cinq cron jobs actifs observés : scan DERIV toutes les 10 min, moniteur portefeuille chaque minute, recherche QUANT toutes les 15 min, discovery toutes les 30 min et validation toutes les 30 min. Aucun cron watchdog, Telegram ou sauvegarde n'est actif.
+- Sécurité live : l'advisor Supabase signale 10 tables avec RLS activé mais sans politique ; 5 RPC SECURITY DEFINER accessibles à anon et authenticated ; la protection Auth contre les mots de passe compromis est désactivée. Les RPC concernés incluent notamment les helpers de scan/candidats, l'historique OHLC et le RPC portefeuille. La migration de durcissement présente dans la branche n'a pas été appliquée : il s'agit d'un bloqueur de sécurité réel, pas d'un simple avertissement de documentation.
+- Le relevé de politiques confirme l'absence de politiques sur `autonomous_engine_state`, `autonomous_model_versions`, `autonomous_research_events`, `autonomous_research_runs`, `autonomous_strategies`, `autonomous_strategy_observations`, `autonomous_strategy_paper_trades`, `engine_confirmed_signals`, `quant1_research_candidates` et `virtual_portfolio_owners`. RLS activé sans politique bloque les accès ordinaires, mais les RPC SECURITY DEFINER exposés doivent être corrigés explicitement.
+- Aucune migration ni modification de schéma n'a été appliquée pendant ce contrôle ; seules des lectures et les advisors ont été exécutés.
+
+### Vercel live
+- Projet `deriv-intelligence-trading` identifié. Dernier déploiement observé : Preview READY `dpl_Fya1YZQDcU2aywnCCYL1AhDe6dzb`, commit `7dcafbba3a0a98fa33bb1e7174f366f9342cea25`, branche `release/autonomy-complete`.
+- Le HEAD de PR observé est `12888f211c6e133f00919fdde50e189e73b18a24`, différent du commit du dernier Preview ; le Preview READY ne prouve donc pas que le HEAD actuel est déployé/testé.
+- Dernier déploiement production listé : `dpl_9muy39N1VNVyRAGUJCPYURQRS6xW`, READY, commit main `f7179069d59b7eee4398a73a6a2bbb81214cf585`. Aucun déploiement de production n'a été déclenché pendant cette mission.
+- La protection SSO Vercel est activée pour les déploiements sauf domaines personnalisés ; le comportement d'accès public doit être vérifié avec le mode de protection réellement attendu.
+
+### Décisions de reprise
+- Les phases 1, 5, 6, 8 et 9 restent non terminées : les écarts live ci-dessus sont mesurés et bloquants.
+- Ne pas appliquer les migrations, déployer les fonctions Edge ou modifier les secrets pendant la phase de préparation : ces actions changeraient l'environnement live avant l'autorisation de livraison.
+- Ne pas activer l'auto-promotion, ne pas activer d'ordres réels et ne pas contourner les seuils de validation paper.
+- Les tests de bout en bout sur la base live, l'envoi Telegram réel, la restauration, la charge, le contrôle visuel mobile et la validation authentifiée TradingView ne sont pas exécutés et ne doivent pas être déclarés réussis.
+- Les éléments externes manquants sont listés dans « À ME FOURNIR » ; les identifiants/secrets doivent être ajoutés directement aux paramètres sécurisés de Supabase, jamais communiqués dans le chat.
+
+## Prochaine action exacte
+Auditer les 11 migrations de la branche non appliquées depuis `20261230120000` jusqu'à `20261230178000` (ordre, dépendances, idempotence et cohérence avec le schéma live), puis confronter chaque fonction Edge de la branche à son code déployé et à ses logs ; maintenir strictement l'interdiction de migration live, merge et déploiement production avant autorisation.
