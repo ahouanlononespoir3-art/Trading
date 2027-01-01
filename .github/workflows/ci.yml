@@ -40,6 +40,12 @@ jobs:
           deno check supabase/functions/autonomous-strategy-discovery/index.ts
           deno check supabase/functions/autonomous-strategy-validation/index.ts
           deno check supabase/functions/virtual-portfolio-monitor/index.ts
+          deno check supabase/functions/autonomous-engine-watchdog/index.ts
+          deno check supabase/functions/telegram-daily-summary/index.ts
+          deno check supabase/functions/telegram-outbox-dispatcher/index.ts
+          deno check supabase/functions/autonomous-variant-lab/index.ts
+          deno check supabase/functions/trading-backup/index.ts
+          deno check supabase/functions/trading-restore/index.ts
       - name: Run engine tests
         run: npm test
       - name: Set up Python

@@ -16,3 +16,11 @@ test("regime classifier refuses insufficient or malformed history",()=>{
  const bad=series(100);bad[70].high=-1;
  assert.equal(classifyMarketRegime(bad).label,"INSUFFICIENT_DATA");
 });
+
+test("does not classify a regime across a candle gap", () => {
+  const candles = series(80);
+  for (let i = 50; i < candles.length; i++) candles[i] = { ...candles[i], epoch: candles[i].epoch + 4 * 86400 };
+  const result = classifyMarketRegime(candles, 50);
+  assert.equal(result.label, "INSUFFICIENT_DATA");
+  assert.match(result.explanation[0], /Série discontinue/);
+});

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildMarketScanPlan } from "../src/lib/engine/market-scan";
+import { buildMarketScanPlan, getMarketScanHealth } from "../src/lib/engine/market-scan";
 
 const timeframes = [
   { label: "M1", seconds: 60 },
@@ -75,4 +75,20 @@ test("deduplicates equivalent timeframe durations", () => {
   assert.equal(plan.tasks.length, 2);
   assert.equal(plan.duplicateTimeframes, 1);
   assert.deepEqual(plan.tasks.map(task => task.timeframeLabel), ["M1", "M15"]);
+});
+
+
+test("uses the same 10% threshold for engine health as scan status", () => {
+  assert.deepEqual(getMarketScanHealth(0, 25), {
+    status: "idle", failureRatio: 0, lastError: null,
+  });
+  assert.deepEqual(getMarketScanHealth(2, 25), {
+    status: "idle", failureRatio: 0.08, lastError: null,
+  });
+  assert.deepEqual(getMarketScanHealth(1, 10), {
+    status: "degraded", failureRatio: 0.1, lastError: "1 tâches en échec sur 10",
+  });
+  assert.deepEqual(getMarketScanHealth(0, 0), {
+    status: "degraded", failureRatio: 1, lastError: "Aucune tâche d'analyse exécutée.",
+  });
 });

@@ -1,4 +1,5 @@
-import type { MarketCandle } from "./types";
+import type { MarketCandle } from "./types.ts";
+import { normalizeCandleSeries } from "./candle-series.ts";
 
 export type DiscoveryFamily = "EMA_TREND" | "RSI_REVERSAL" | "BREAKOUT";
 export type DiscoveryMetrics = {
@@ -7,7 +8,7 @@ export type DiscoveryMetrics = {
 };
 export type DiscoveredStrategy = {
   id: string; family: DiscoveryFamily; parameters: Record<string, number>;
-  discovery: DiscoveryMetrics; validation: DiscoveryMetrics;
+  discovery: DiscoveryMetrics; validation: DiscoveryMetrics; walkForward: DiscoveryMetrics[];
   holdout: DiscoveryMetrics; stressedHoldout: DiscoveryMetrics;
   approved: boolean; rejectionReasons: string[];
 };
@@ -24,13 +25,13 @@ type Spec = { id: string; family: DiscoveryFamily; parameters: Record<string, nu
 type Trade = { resultR: number; exitIndex: number };
 const LIMITATIONS = [
   "Exploration déterministe d'une bibliothèque de règles explicables ; ce moteur n'invente pas librement de nouveaux indicateurs.",
-  "Séparation chronologique stricte : découverte 60 %, validation 20 %, test final 20 %. Le test final n'intervient jamais dans le classement.",
+  "Séparation chronologique stricte : découverte 60 %, validation 20 %, test final 20 %, avec trois fenêtres walk-forward non chevauchantes dans la période initiale.",
   "Les règles sont évaluées sur OHLC ; si stop et objectif sont touchés dans la même bougie, le stop est prioritaire.",
   "Entrée au prochain open, stop ATR et objectif fixe ; les gaps sont exécutés au prix d'ouverture observé.",
   "Les coûts sont exprimés en R et doivent être calibrés sur le contrat Deriv. Le stress test augmente les coûts de 50 % et ajoute 0,02 R.",
   "Pas de profondeur de marché, spread variable, latence, glissement dépendant de la volatilité, financement ni contraintes de portefeuille.",
   "La recherche de nombreuses variantes crée un biais de sélection. Une réussite sur ce seul historique ne prouve pas une rentabilité future.",
-  "Aucune stratégie découverte n'est connectée aux signaux de Deriv Intelligence ou à l'exécution d'ordres."
+  "Les variantes approuvées entrent en paper trading prospectif avant de produire des signaux virtuels confirmés ; aucun ordre réel n'est envoyé."
 ];
 
 function ema(values: number[], period: number): number[] {
@@ -120,7 +121,7 @@ function validCandles(c: MarketCandle[], timeframe: number): boolean {
   return Array.isArray(c)&&c.length>=400&&Number.isSafeInteger(timeframe)&&timeframe>0&&c.every((v,i)=>
     !!v&&Number.isSafeInteger(v.epoch)&&v.epoch>0&&v.epoch%timeframe===0&&[v.open,v.high,v.low,v.close].every(Number.isFinite)&&
     v.open>0&&v.low>0&&v.close>0&&v.high>=Math.max(v.open,v.low,v.close)&&v.low<=Math.min(v.open,v.high,v.close)&&
-    (!i||v.epoch>c[i-1].epoch));
+    (!i||v.epoch-c[i-1].epoch===timeframe));
 }
 function passes(m: DiscoveryMetrics, minimumTrades: number): boolean {
   return m.trades>=minimumTrades&&m.expectancyR!==null&&m.expectancyR>0.02&&m.netR>0&&
@@ -129,11 +130,16 @@ function passes(m: DiscoveryMetrics, minimumTrades: number): boolean {
 
 /** Autonomous, deterministic strategy discovery. It never promotes a strategy into live execution. */
 export function discoverStrategies(input: {symbol:string;timeframeSeconds:number;candles:MarketCandle[];costR?:number;minimumTrades?:number}): StrategyDiscoveryResult {
-  const {symbol,timeframeSeconds,candles}=input, costR=input.costR??0.04, minimumTrades=input.minimumTrades??8;
-  const base={symbol,timeframeSeconds,candlesUsed:Array.isArray(candles)?candles.length:0,candidatesEvaluated:0,candidatesSurvivingValidation:0,
+  const {symbol,timeframeSeconds}=input, rawCandles=input.candles, costR=input.costR??0.04, minimumTrades=input.minimumTrades??8;
+  const base={symbol,timeframeSeconds,candlesUsed:Array.isArray(rawCandles)?rawCandles.length:0,candidatesEvaluated:0,candidatesSurvivingValidation:0,
     selected:null as DiscoveredStrategy|null,leaderboard:[] as DiscoveredStrategy[],split:{discoveryCandles:0,validationCandles:0,holdoutCandles:0},
     costR,stressedCostR:costR*1.5+0.02,limitations:LIMITATIONS};
-  if(!symbol||!Number.isSafeInteger(minimumTrades)||minimumTrades<3||!Number.isFinite(costR)||costR<0)return {...base,status:"INVALID_INPUT"};
+  if(!symbol||!Number.isSafeInteger(timeframeSeconds)||timeframeSeconds<=0||!Array.isArray(rawCandles)||!Number.isSafeInteger(minimumTrades)||minimumTrades<3||!Number.isFinite(costR)||costR<0)return {...base,status:"INVALID_INPUT"};
+  const latestEpoch=rawCandles.reduce((latest,candle)=>Math.max(latest,Number(candle?.epoch)||0),0);
+  const normalized=normalizeCandleSeries(rawCandles,timeframeSeconds,latestEpoch+timeframeSeconds,400);
+  if(!normalized.valid)return {...base,candlesUsed:normalized.analysisCandles.length||normalized.candles.length,status:"INSUFFICIENT_DATA"};
+  const candles=normalized.analysisCandles;
+  base.candlesUsed=candles.length;
   if(!validCandles(candles,timeframeSeconds))return {...base,status:"INSUFFICIENT_DATA"};
   const discoveryEnd=Math.floor(candles.length*.6), validationEnd=Math.floor(candles.length*.8);
   base.split={discoveryCandles:discoveryEnd,validationCandles:validationEnd-discoveryEnd,holdoutCandles:candles.length-validationEnd};
@@ -142,20 +148,53 @@ export function discoverStrategies(input: {symbol:string;timeframeSeconds:number
   for(const period of [7,14]) indicators.set("rsi"+period,rsi(closes,period));
   indicators.set("atr",atr(candles));
   const specs=buildSpecs();
+  const walkForwardMinimum=Math.max(5,Math.floor(minimumTrades*.6));
   const evaluated=specs.map(spec=>{
     const discovery=simulate(spec,candles,indicators,0,discoveryEnd,costR);
     const validation=simulate(spec,candles,indicators,discoveryEnd,validationEnd,costR);
-    return {spec,discovery,validation};
-  }).filter(v=>passes(v.discovery,minimumTrades)&&passes(v.validation,minimumTrades))
+    const walkForward=[
+      simulate(spec,candles,indicators,0,Math.floor(candles.length*.2),costR),
+      simulate(spec,candles,indicators,Math.floor(candles.length*.2),Math.floor(candles.length*.4),costR),
+      simulate(spec,candles,indicators,Math.floor(candles.length*.4),discoveryEnd,costR)
+    ];
+    const walkForwardPasses=walkForward.filter(m=>passes(m,walkForwardMinimum)).length;
+    return {spec,discovery,validation,walkForward,walkForwardPasses};
+  }).filter(v=>passes(v.discovery,minimumTrades)&&passes(v.validation,minimumTrades)&&v.walkForwardPasses>=2)
     .sort((a,b)=>(b.validation.expectancyR??-Infinity)-(a.validation.expectancyR??-Infinity)||(b.validation.netR-a.validation.netR));
-  const leaderboard:DiscoveredStrategy[]=evaluated.slice(0,5).map(({spec,discovery,validation})=>{
+  const leaderboard:DiscoveredStrategy[]=evaluated.slice(0,5).map(({spec,discovery,validation,walkForward})=>{
     const holdout=simulate(spec,candles,indicators,validationEnd,candles.length,costR);
     const stressedHoldout=simulate(spec,candles,indicators,validationEnd,candles.length,costR*1.5+0.02);
     const reasons:string[]=[];
     if(!passes(holdout,minimumTrades))reasons.push("Le test final indépendant ne satisfait pas les seuils de rentabilité nette et de robustesse.");
     if(!passes(stressedHoldout,minimumTrades))reasons.push("La stratégie échoue au test final avec coûts majorés.");
-    return {id:spec.id,family:spec.family,parameters:spec.parameters,discovery,validation,holdout,stressedHoldout,approved:reasons.length===0,rejectionReasons:reasons};
+    return {id:spec.id,family:spec.family,parameters:spec.parameters,discovery,validation,walkForward,holdout,stressedHoldout,approved:reasons.length===0,rejectionReasons:reasons};
   });
   const selected=leaderboard.find(v=>v.approved)??null;
   return {...base,status:"COMPLETED",candidatesEvaluated:specs.length,candidatesSurvivingValidation:evaluated.length,selected,leaderboard};
+}
+
+
+/** Evaluate the latest closed candle; callers must supply a fresh live quote for virtual entry. */
+export function evaluateLatestDiscoverySignal(input:{
+ family:DiscoveryFamily;parameters:Record<string,number|string>;candles:MarketCandle[];timeframeSeconds:number;
+}):{direction:"long"|"short";risk:number;rewardRisk:number;signalCandleAt:number}|null{
+ const {family,parameters}=input,rawCandles=input.candles;
+ if(!Array.isArray(rawCandles)||!Number.isSafeInteger(input.timeframeSeconds)||input.timeframeSeconds<=0)return null;
+ const latestEpoch=rawCandles.reduce((latest,candle)=>Math.max(latest,Number(candle?.epoch)||0),0);
+ const normalized=normalizeCandleSeries(rawCandles,input.timeframeSeconds,latestEpoch+input.timeframeSeconds,400);
+ if(!normalized.valid)return null;
+ const candles=normalized.analysisCandles;
+ if(!validCandles(candles,input.timeframeSeconds))return null;
+ const index=candles.length-1;
+ const closes=candles.map(v=>v.close),indicators=new Map<string,number[]>();
+ for(const period of [5,8,12,20,30])indicators.set("ema"+period,ema(closes,period));
+ for(const period of [7,14])indicators.set("rsi"+period,rsi(closes,period));
+ indicators.set("atr",atr(candles));
+ const numericParameters=Object.fromEntries(Object.entries(parameters).filter((entry):entry is [string,number]=>typeof entry[1]==="number")) as Record<string,number>;
+ const spec:Spec={id:"forward-"+family.toLowerCase(),family,parameters:numericParameters};
+ const direction=signal(spec,index,candles,indicators);
+ const risk=indicators.get("atr")![index]*Number(numericParameters.stopAtr||1.5);
+ const rewardRisk=Number(numericParameters.rewardRisk||1.5);
+ if(!direction||!Number.isFinite(risk)||risk<=0||!Number.isFinite(rewardRisk)||rewardRisk<=0)return null;
+ return {direction:direction===1?"long":"short",risk,rewardRisk,signalCandleAt:candles[index].epoch};
 }

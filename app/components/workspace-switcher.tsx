@@ -8,7 +8,7 @@ export default function WorkspaceSwitcher() {
   const chart = pathname.startsWith("/tradingview");
   return <div className="workspace-switcher" aria-label="Espaces de travail">
     <div className="workspace-switcher-inner">
-      <Link href="/" className="workspace-switcher-brand">MONEY / DERIV INTELLIGENCE</Link>
+      <Link href="/" className="workspace-switcher-brand">DERIV INTELLIGENCE · KRONOS QUANT-AI</Link>
       <Link href="/tradingview" className={chart ? "workspace-link active chart-active" : "workspace-link"}><span className="workspace-dot chart-dot" />TradingView</Link>
       <Link href="/" className={!quant && !chart ? "workspace-link active" : "workspace-link"}><span className="workspace-dot base-dot" />DERIV</Link>
       <Link href="/quant" className={quant ? "workspace-link active quant-active" : "workspace-link"}><span className="workspace-dot quant-dot" />QUANT 1</Link>

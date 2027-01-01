@@ -1,0 +1,32 @@
+[functions.scheduled-market-scan]
+verify_jwt = false
+
+[functions.quant-autonomous-research]
+verify_jwt = false
+
+[functions.autonomous-strategy-discovery]
+verify_jwt = false
+
+[functions.autonomous-strategy-validation]
+verify_jwt = false
+
+[functions.virtual-portfolio-monitor]
+verify_jwt = false
+
+[functions.autonomous-engine-watchdog]
+verify_jwt = false
+
+[functions.telegram-daily-summary]
+verify_jwt = false
+
+[functions.telegram-outbox-dispatcher]
+verify_jwt = false
+
+[functions.autonomous-variant-lab]
+verify_jwt = false
+
+[functions.trading-backup]
+verify_jwt = false
+
+[functions.trading-restore]
+verify_jwt = false

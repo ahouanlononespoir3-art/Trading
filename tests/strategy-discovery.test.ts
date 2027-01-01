@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { discoverStrategies } from "../src/lib/engine/strategy-discovery";
+import { discoverStrategies, evaluateLatestDiscoverySignal } from "../src/lib/engine/strategy-discovery";
 
 function candles(count=900) {
   let close=100;
@@ -36,7 +36,7 @@ test("final holdout prices cannot change discovery or validation selection",()=>
   assert.equal(a.leaderboard[0]?.id,b.leaderboard[0]?.id);
   assert.deepEqual(a.leaderboard[0]?.validation,b.leaderboard[0]?.validation);
 });
-test("session gaps are accepted when candle timestamps remain ordered and aligned",()=>{
+test("short session closures remain usable by strategy discovery",()=>{
   const history=candles();
   for(let i=500;i<history.length;i++)history[i].epoch+=2*60*60;
   assert.equal(discoverStrategies({symbol:"EURUSD",timeframeSeconds:60,candles:history}).status,"COMPLETED");
@@ -48,4 +48,22 @@ test("invalid costs and minimum trade requirements are rejected",()=>{
   const history=candles();
   assert.equal(discoverStrategies({symbol:"R_100",timeframeSeconds:60,candles:history,costR:-1}).status,"INVALID_INPUT");
   assert.equal(discoverStrategies({symbol:"R_100",timeframeSeconds:60,candles:history,minimumTrades:0}).status,"INVALID_INPUT");
+});
+
+test("rejects discontinuous OHLC history instead of bridging missing bars", () => {
+  const history = candles(500);
+  for (let i = 250; i < history.length; i++) history[i] = { ...history[i], epoch: history[i].epoch + 4 * 86400 };
+  const result = discoverStrategies({ symbol: "R_75", timeframeSeconds: 60, candles: history });
+  assert.equal(result.status, "INSUFFICIENT_DATA");
+});
+
+
+test("validated strategy variants evaluate the latest closed candle and leave entry to the live quote",()=>{
+ const history=Array.from({length:401},(_,i)=>{const open=100+i*.1;return {epoch:900000+i*900,open,high:open+.1,low:open-.02,close:open+.08};});
+ const signal=evaluateLatestDiscoverySignal({family:"BREAKOUT",parameters:{lookback:10,rewardRisk:2,stopAtr:1.5,holdBars:12},candles:history,timeframeSeconds:900});
+ assert.ok(signal);
+ assert.equal(signal?.direction,"long");
+ assert.equal(signal?.signalCandleAt,history[400].epoch);
+ assert.equal(signal?.rewardRisk,2);
+ assert.ok(signal!.risk>0);
 });
