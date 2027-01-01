@@ -162,3 +162,13 @@ Auditer les 11 migrations de la branche non appliquées depuis `20261230120000` 
 - La fonction live `autonomous-strategy-validation` est toujours v10. Son code déployé traite encore des candidats et séries OHLC avec une logique plus ancienne ; le pipeline CI vert sur la branche ne met pas à jour cette fonction live.
 - La réponse HTTP 200 des jobs pg_net ne constitue pas à elle seule une preuve de succès métier : les états de recherche et les tables d'état moteur restent la source de vérification.
 
+
+
+### Vérification des logs Edge et limites de calcul — 2027-01-01
+- Le relevé détaillé des logs runtime confirme l'activité effective du moniteur de portefeuille à 12:07 UTC : démarrage de la fonction v3, lecture des positions ouvertes, appel RPC d'allocation et vérification du secret worker. Cela prouve l'exécution de ce worker à cet instant, mais pas le succès des autres fonctions.
+- Les 12 réponses 546 répertoriées dans `net._http_response` portent `WORKER_RESOURCE_LIMIT`. Le code HTTP 200 observé sur les requêtes internes de portefeuille ne doit pas être confondu avec la réussite des cycles de recherche ou de validation.
+- L'exécution QUANT à 11:45 UTC est complète (90/90), celle de 12:00 UTC partielle (15 tâches sur 90) avec les cinq marchés WLD fermés ; les deux états coexistent dans les journaux et confirment que le diagnostic doit être fait par cycle et par motif, pas seulement par statut global.
+- La dernière mise à jour documentaire de cette passe a créé le commit `00f0d2f1b4a9f12e25986d54d2a3ce280d54272d` sur la branche de préparation. Aucun run CI n'est retourné pour ce commit au moment du contrôle ; la réussite CI `52756460195` concerne le HEAD précédent et ne couvre pas les deux ajouts documentaires.
+
+## Prochaine action exacte (reprise)
+Relire intégralement et statiquement les migrations `20261230120000` à `20261230178000` ainsi que leurs dépendances avec les migrations live, puis vérifier les sources des fonctions Edge de la branche contre les versions déployées ; ensuite corriger les problèmes de code uniquement sur `release/autonomy-complete`, relancer CI sur le HEAD final, et ne jamais appliquer de migration, fusionner ou déployer en production avant autorisation explicite.
