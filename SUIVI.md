@@ -153,3 +153,12 @@ Terminer l'audit des migrations et fonctions, vérifier la cohérence des foncti
 
 ## Prochaine action exacte
 Auditer les 11 migrations de la branche non appliquées depuis `20261230120000` jusqu'à `20261230178000` (ordre, dépendances, idempotence et cohérence avec le schéma live), puis confronter chaque fonction Edge de la branche à son code déployé et à ses logs ; maintenir strictement l'interdiction de migration live, merge et déploiement production avant autorisation.
+
+
+### Complément de diagnostic runtime — 2027-01-01 12:10 UTC
+- Les réponses `pg_net` des dernières 24 h comptent 432 réponses HTTP 200 et 12 réponses 546. Les 546 portent explicitement `WORKER_RESOURCE_LIMIT` / « Function failed due to not having enough compute resources ». Il s'agit d'échecs réels du runtime, malgré les réponses 200 d'autres appels planifiés.
+- Le dernier échantillon QUANT (12:00 UTC) est `partial`, 25 marchés traités sur 30, 15/90 tâches en échec. Les cinq erreurs visibles sont les marchés WLD (WLDUSD, WLDXAU, WLDAUD, WLDEUR, WLDGBP) fermés jusqu'au 2027-01-04 ; les appels d'historique ont réussi 75/75. Le cycle de 11:45 UTC a réussi 90/90 tâches. Il faut distinguer une fermeture annoncée par Deriv d'une panne de données et ne pas dégrader un moteur sur cette seule cause.
+- Le relevé des logs Edge via la source initialement interrogée ne retourne aucune ligne, donc les 12 erreurs 546 sont prouvées par les réponses `net._http_response`, mais pas attribuées de façon certaine à une fonction dans ce relevé. Ne pas affirmer que toutes concernent la validation sans corrélation de l'exécution ID.
+- La fonction live `autonomous-strategy-validation` est toujours v10. Son code déployé traite encore des candidats et séries OHLC avec une logique plus ancienne ; le pipeline CI vert sur la branche ne met pas à jour cette fonction live.
+- La réponse HTTP 200 des jobs pg_net ne constitue pas à elle seule une preuve de succès métier : les états de recherche et les tables d'état moteur restent la source de vérification.
+
